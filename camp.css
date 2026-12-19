@@ -1,0 +1,56 @@
+/* 3차 프로젝트: 프로젝트 3칸과 케이스 상세 쪽. 색·글꼴은 styles.css의 변수만 쓴다. */
+.camp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.camp-card .camp-go { margin-top: 16px; font-size: 13px; font-weight: 600; color: var(--green); }
+.camp-card .camp-go:hover { text-decoration: underline; text-underline-offset: 4px; }
+.camp-card-wait { border-style: dashed; }
+.camp-card-wait h3 { color: var(--muted); }
+.camp-strengths { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.camp-strengths li { padding: 6px 12px; border: 1px solid var(--line3); border-radius: var(--radius); }
+.camp-strengths b { display: block; font-size: 13px; color: var(--green); font-weight: 600; }
+@media (max-width: 900px) { .camp-grid { grid-template-columns: 1fr; } }
+
+.camp-case { max-width: 860px; padding-top: 132px; padding-bottom: 72px; }
+.camp-case h1 { margin: 8px 0 0; font-size: 40px; line-height: 1.25; letter-spacing: -0.04em; }
+.camp-lead { margin-top: 16px; font-size: 18px; line-height: 1.75; color: var(--lead); }
+.camp-meta { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+.camp-meta li { padding: 4px 10px; border: 1px solid var(--line3); border-radius: 999px; color: var(--muted); }
+.camp-shot { margin: 32px 0 0; }
+.camp-shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.camp-shot figcaption { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.camp-step { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); }
+.camp-step h2 { font-size: 24px; letter-spacing: -0.03em; line-height: 1.4; }
+.camp-step h2 span { display: inline-block; min-width: 1.6em; color: var(--green); font-variant-numeric: tabular-nums; }
+.camp-step h3 { font-size: 15px; color: var(--green); }
+.camp-step p, .camp-step ul { margin-top: 12px; font-size: 16px; line-height: 1.85; }
+.camp-step ul { padding-left: 1.2em; }
+.camp-step li + li { margin-top: 8px; }
+.camp-step li::marker { color: var(--green); }
+.camp-step b { font-weight: 600; }
+.camp-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.camp-split > div { padding: 16px 20px; background: var(--soft); border: 1px solid var(--line); border-radius: var(--radius); }
+.camp-split ul { font-size: 14px; }
+.camp-table { margin-top: 16px; overflow-x: auto; }
+.camp-table table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.6; }
+.camp-table th, .camp-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.camp-table thead th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.camp-table tbody th { font-weight: 600; white-space: nowrap; }
+.camp-links { list-style: none; padding-left: 0 !important; }
+.camp-links a { color: var(--green); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
+.camp-links span { display: block; font-size: 13px; color: var(--muted); }
+.camp-links a span { display: inline; color: inherit; }
+.camp-nav { margin-top: 56px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+@media (max-width: 720px) {
+  .camp-case { padding-top: 104px; }
+  .camp-case h1 { font-size: 30px; }
+  .camp-lead { font-size: 16px; }
+  .camp-step h2 { font-size: 22px; }
+  .camp-split { grid-template-columns: 1fr; }
+  .camp-table tbody th { white-space: normal; }
+}
+/* 낮은 창의 공간 보기: 소개 카드가 넘치지 않게 역량 이름만 한 줄로 */
+@media screen and (max-height: 760px) {
+  html.in-space .camp-strengths { margin-top: 10px; gap: 6px; }
+  html.in-space .camp-strengths li { padding: 3px 9px; }
+  html.in-space .camp-strengths span { display: none; }
+  html.in-space .camp-strengths b { font-size: 12px; }
+}
