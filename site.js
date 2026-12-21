@@ -255,7 +255,17 @@
   const hero = document.getElementById("top");
   const projects = document.getElementById("projects");
   if (!main || !hero || !projects) return;
-  const wide = matchMedia("(min-width: 720px) and (min-height: 620px)");
+  // Height never switches the view on a computer: a short window gets the same scene, scaled (see `shrink`).
+  // A phone turned sideways keeps the document, where touch targets stay full size.
+  const wide = matchMedia(
+    "(min-width: 720px) and (min-height: 620px), (min-width: 720px) and (hover: hover) and (pointer: fine)",
+  );
+  // The scene has one layout, drawn for a window at least this big; a smaller window shows that same layout scaled down.
+  const FULL_WIDTH = 1100;
+  const FULL_HEIGHT = 620;
+  const HEADER = 72;
+  // The intro panel is centred 34px below the window's centre (under the header); this much of the height is not its.
+  const INTRO_CLEARANCE = 122;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const forcedDoc = new URLSearchParams(location.search).get("view") === "doc";
   const text = (el) => {
@@ -367,6 +377,13 @@
       gl = null;
     }
     if (!gl) return;
+    // A lost context leaves a blank, bright canvas over the page and nothing redraws it when motion is reduced.
+    // Treat it as no WebGL at all: the still background takes over, the same as on a machine without it.
+    canvas.addEventListener("webglcontextlost", () => {
+      gl = null;
+      canvas.hidden = true;
+      root.classList.remove("has-sky");
+    });
     const compile = (type, source) => {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
@@ -597,6 +614,7 @@ void main(){
       delete root.dataset.room;
       scrollTo({ top: 0, behavior: "instant" });
       if (previous) nodes.get(previous.id).focus({ preventScroll: true });
+      shrink();
       return kick();
     }
     root.dataset.room = room.id;
@@ -770,7 +788,22 @@ void main(){
     location.hash = "#top";
   });
   addEventListener("hashchange", route);
+  const shrink = () => {
+    const scale = Math.max(0.3, Math.min(1, innerWidth / FULL_WIDTH, (innerHeight - HEADER) / (FULL_HEIGHT - HEADER)));
+    root.classList.toggle("is-scaled", active && scale < 1);
+    root.style.setProperty("--fit", scale.toFixed(4));
+    // The intro panel has to fit between the header and the bottom edge, whatever its text wraps to. It is
+    // measured, not guessed from the window size: the note goes first, and only then the panel itself shrinks.
+    root.classList.remove("no-note");
+    root.style.setProperty("--intro-fit", "1");
+    if (!active || current) return;
+    const room = (innerHeight - INTRO_CLEARANCE) / scale;
+    if (hero.offsetHeight > room) root.classList.add("no-note");
+    if (hero.offsetHeight > room) root.style.setProperty("--intro-fit", (room / hero.offsetHeight).toFixed(4));
+  };
+  document.fonts?.ready.then(shrink);
   addEventListener("resize", () => {
+    shrink();
     if (!active) return;
     fit();
     kick();
@@ -787,6 +820,7 @@ void main(){
     if (want === active) return;
     active = want;
     root.classList.toggle("in-space", active);
+    shrink();
     if (active) {
       main.before(hub);
       document.body.append(dock, canvas);

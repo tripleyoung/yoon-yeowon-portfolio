@@ -373,6 +373,105 @@ test('the project shelf lists the five projects in order and each one lands on i
 
 const spaceParts = ['live', 'camp', 'modak', 'voice-ai', 'space', 'fortune', 'platform', 'cases', 'closing'];
 
+test('window height never switches the view on a computer: a small window shows the same scene, scaled', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const root = page.locator('html');
+  if (testInfo.project.name !== 'desktop') {
+    // A phone turned sideways is wide but short and touch-only: it keeps the document.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/');
+    await expect(root).not.toHaveClass(/in-space/);
+    return;
+  }
+  const hub = page.getByRole('navigation', { name: '전체 보기' });
+  const sizes = [
+    { width: 1280, height: 600 },
+    { width: 1536, height: 580 },
+    { width: 1024, height: 500 },
+    { width: 800, height: 450 },
+    { width: 1920, height: 400 },
+    { width: 768, height: 1024 },
+    // Tall enough for the intro note by the old fixed threshold, but the panel with it did not fit.
+    { width: 1366, height: 768 },
+    { width: 1280, height: 761 },
+    { width: 1100, height: 780 },
+    { width: 1024, height: 768 },
+  ];
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await expect(root, `${size.width}x${size.height}`).toHaveClass(/in-space/);
+    if (size.width < 1100 || size.height < 620) await expect(root).toHaveClass(/is-scaled/);
+    await expect(hub.getByRole('link')).toHaveCount(spaceParts.length);
+    await expect(page.getByRole('link', { name: '문서로 보기' })).toBeVisible();
+    const layout = await page.evaluate(() => {
+      const box = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      };
+      return {
+        header: box(document.querySelector('.header')!),
+        intro: box(document.querySelector('main > #top')!),
+        parts: [...document.querySelectorAll('.hub-node')].map(box),
+        width: innerWidth,
+        height: innerHeight,
+        scrolls: document.documentElement.scrollHeight > innerHeight,
+      };
+    });
+    const where = `${size.width}x${size.height}`;
+    expect(layout.scrolls, `${where} fits one screen`).toBe(false);
+    expect(layout.intro.top, `${where} intro below the header`).toBeGreaterThanOrEqual(layout.header.bottom - 1);
+    expect(layout.intro.bottom, `${where} intro inside the window`).toBeLessThanOrEqual(layout.height + 1);
+    for (const part of layout.parts) {
+      const overlapsIntro =
+        Math.min(part.right, layout.intro.right) - Math.max(part.left, layout.intro.left) > 2 &&
+        Math.min(part.bottom, layout.intro.bottom) - Math.max(part.top, layout.intro.top) > 2;
+      expect(overlapsIntro, `${where} the intro panel covers no part`).toBe(false);
+      expect(part.left, `${where} part inside the window`).toBeGreaterThanOrEqual(-1);
+      expect(part.right, `${where} part inside the window`).toBeLessThanOrEqual(layout.width + 1);
+      expect(part.bottom, `${where} part inside the window`).toBeLessThanOrEqual(layout.height + 1);
+    }
+    await expectNoHorizontalOverflow(page);
+  }
+  // With motion reduced the name is not split into letters; it must still be painted, not left transparent.
+  const namePainted = await page.evaluate(() => {
+    const title = document.querySelector('#intro-title')!;
+    return title.querySelector('.soft-char') !== null || getComputedStyle(title).backgroundImage !== 'none';
+  });
+  expect(namePainted, 'the name in the intro panel is visible').toBe(true);
+  // A part still opens in place and closes back in a short window.
+  await hub.getByRole('link', { name: 'Modak' }).click();
+  await expect(root).toHaveAttribute('data-room', 'modak');
+  await page.keyboard.press('Escape');
+  await expect(root).not.toHaveAttribute('data-room', /.+/);
+  await expect(hub.getByRole('link')).toHaveCount(spaceParts.length);
+});
+
+test('a lost WebGL context falls back to the still background instead of leaving a blank canvas', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the space view is for wide screens');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // Lose the sky's context right after it is created, before anything is drawn: the case that turned the page white.
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      const context = (original as (...args: unknown[]) => unknown).call(this, type, ...rest);
+      if (type === 'webgl' && context && this.classList.contains('space-bg')) {
+        (window as unknown as { skyContextSeen: boolean }).skyContextSeen = true;
+        setTimeout(() => (context as WebGLRenderingContext).getExtension('WEBGL_lose_context')?.loseContext(), 0);
+      }
+      return context;
+    } as typeof HTMLCanvasElement.prototype.getContext;
+  });
+  await page.goto('/');
+  const root = page.locator('html');
+  await expect(root).toHaveClass(/in-space/);
+  const hadContext = await page.evaluate(() => (window as unknown as { skyContextSeen?: boolean }).skyContextSeen === true);
+  test.skip(!hadContext, 'this browser has no WebGL, so there is no context to lose');
+  await expect(root).not.toHaveClass(/has-sky/);
+  await expect(page.locator('canvas.space-bg')).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
+});
+
 test('on a wide screen every part is on one screen, opens in place and closes back', async ({ page }, testInfo) => {
   // Still layout: the parts drift when motion is allowed, and this test is about where they are and what they open.
   await page.emulateMedia({ reducedMotion: 'reduce' });
