@@ -3,13 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#05070d" />
+    <meta name="theme-color" content="#175c45" />
     <title>계약서 특약 점검기 — 윤여원 포트폴리오</title>
     <meta name="description" content="전월세 특약과 헬스장 약관을 정해진 항목대로 점검하는 도구. 문제, 판단, 과정, 결과, 배운 점을 정리했습니다." />
     <link rel="canonical" href="https://yoon-yeowon-portfolio.vercel.app/camp-lease.html" />
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="camp.css" />
+    <script src="camp.js" defer></script>
   </head>
   <body class="camp-page">
     <a class="skip-link" href="#main">본문 바로가기</a>
@@ -30,10 +31,30 @@
       <h1>계약서 특약 점검기</h1>
       <p class="camp-lead">전월세 특약과 헬스장 약관을 붙여 넣으면, 정해 둔 항목을 하나도 빼지 않고 위험한 문장과 근거 조문을 보여 줍니다.</p>
       <ul class="camp-meta"><li>혼자 기획 · 개발 · 배포</li><li>React · Vercel · Gemini</li><li>법률 자문이 아닌 점검 도구</li></ul>
+      <section class="camp-proof proof-lease" aria-label="결과 요약">
+        <p class="camp-proof-title">놓친 위험 조항이 3건에서 1건으로 줄었습니다</p>
+        <p>점 하나가 위험 조항 하나입니다. 빈 점은 놓친 조항입니다. 시험용 문구 20건으로 쟀습니다.</p>
+        <div class="proof-row">
+          <div><b>v0 그냥 묻기</b><span>헛경고 3건 · 1.4초</span></div>
+          <div class="proof-dots" role="img" aria-label="24건 중 21건을 찾고 3건을 놓침"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="miss"></i><i class="miss"></i><i class="miss"></i></div>
+          <strong>21<small>/24</small></strong>
+        </div>
+        <div class="proof-row">
+          <div><b>v1 인용 강제</b><span>헛경고 1건 · 1.4초</span></div>
+          <div class="proof-dots" role="img" aria-label="24건 중 22건을 찾고 2건을 놓침"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="miss"></i><i class="miss"></i></div>
+          <strong>22<small>/24</small></strong>
+        </div>
+        <div class="proof-row is-last">
+          <div><b>v2 조문·계산·보정</b><span>헛경고 1건 · 2.4초</span></div>
+          <div class="proof-dots" role="img" aria-label="24건 중 23건을 찾고 1건을 놓침"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="miss"></i></div>
+          <strong>23<small>/24</small></strong>
+        </div>
+      </section>
       <figure class="camp-shot">
         <img src="assets/camp-lease.jpg" width="1440" height="528" alt="특약 네 줄을 넣은 점검 결과 화면. 위험 4건으로 판정했고, 첫 번째 항목의 계약서 원문과 근거 조문이 오른쪽에 보입니다." />
         <figcaption>지금 운영 중인 서비스에 시험용 특약 네 줄을 넣은 결과 (2026.12.19 촬영)</figcaption>
       </figure>
+      <nav class="camp-toc" aria-label="이 글의 단계"><ol><li><a href="#s1">문제</a></li><li><a href="#s2">판단</a></li><li><a href="#s3">과정</a></li><li><a href="#s4">결과</a></li><li><a href="#s5">배운 점</a></li><li><a href="#s6">링크</a></li></ol></nav>
       <section class="camp-step" aria-labelledby="s1">
         <h2 id="s1"><span>1</span> 문제</h2>
         <p>처음 자취방을 구하는 사회초년생은 전월세 계약서의 특약(계약서 끝에 따로 적는 약속)에서 무엇을 봐야 하는지 모릅니다. 그래서 돈을 잃을 수 있는 조항을 놓칩니다.</p>

@@ -3,13 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#05070d" />
+    <meta name="theme-color" content="#175c45" />
     <title>냅다 NAPDA — 윤여원 포트폴리오</title>
     <meta name="description" content="셀러를 위한 릴스 광고 훅 제작 서비스. 5인 팀에서 맡은 로그인·결제·배포·원가 절감을 정리했습니다." />
     <link rel="canonical" href="https://yoon-yeowon-portfolio.vercel.app/camp-napda.html" />
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="camp.css" />
+    <script src="camp.js" defer></script>
   </head>
   <body class="camp-page">
     <a class="skip-link" href="#main">본문 바로가기</a>
@@ -25,15 +26,34 @@
         </nav>
       </div>
     </header>
-    <main id="main" class="shell camp-case">
+    <main id="main" class="shell camp-case camp-case-side">
       <p class="eyebrow">2차 프로젝트 · 5인 팀 · 2026.11 – 12</p>
       <h1>냅다 NAPDA</h1>
       <p class="camp-lead">제품 정보를 넣으면 릴스 광고의 첫 3초 훅을 세 가지 안으로 제안하고, 직접 찍은 영상과 이어 붙여 줍니다. 저는 이 영상 1편의 원가를 93% 줄였습니다(제품 한 가지, 시험 서버 기준).</p>
       <ul class="camp-meta"><li>5인 팀 · 로그인 · 결제 · 배포 · A안 훅 담당</li><li>FastAPI · React · Cloud Run · Vercel</li><li>결제는 시험 모드</li></ul>
-      <figure class="camp-shot">
-        <img src="assets/camp-napda.jpg" width="1440" height="900" alt="냅다 첫 화면. 훅 하나 붙이면 릴스 광고 끝이라는 문구와 세 단계 안내가 보입니다." />
-        <figcaption>지금 운영 중인 화면 (2026.12.19 촬영)</figcaption>
+      <figure class="camp-shot camp-film">
+        <video data-film muted loop playsinline preload="none" poster="assets/desk/hook.webp" width="540" height="960" controls aria-label="냅다의 도미노 훅 영상. 점점 커지는 도미노가 차례로 쓰러지고 자막이 붙어 있습니다."><source src="assets/desk/hook.webm" type="video/webm" /><source src="assets/desk/hook.mp4" type="video/mp4" /></video>
+        <figcaption>냅다의 도미노 훅과 기본 자막 (9.9초, 소리 없음)</figcaption>
       </figure>
+      <section class="camp-proof proof-napda" aria-label="결과 요약">
+        <p class="camp-proof-title">같은 영상을 훨씬 싸고 빠르게 만듭니다</p>
+        <p>제가 맡은 A안 1편 기준입니다. 제품 한 가지로 시험 서버에서 쟀습니다.</p>
+        <div class="proof-pair">
+          <div>
+            <h3>영상 1편 원가</h3>
+            <p class="proof-big">93.1% 감소</p>
+            <div class="proof-bar"><span>고치기 전</span><div><i style="--v: 1"></i>0.8625달러</div></div>
+            <div class="proof-bar is-after"><span>고친 뒤</span><div><i style="--v: 0.0689"></i>0.0594달러</div></div>
+          </div>
+          <div>
+            <h3>AI를 기다리는 시간</h3>
+            <p class="proof-big">71.5% 감소</p>
+            <div class="proof-bar"><span>고치기 전</span><div><i style="--v: 1"></i>170.6초</div></div>
+            <div class="proof-bar is-after"><span>고친 뒤</span><div><i style="--v: 0.2849"></i>48.6초</div></div>
+          </div>
+        </div>
+      </section>
+      <nav class="camp-toc" aria-label="이 글의 단계"><ol><li><a href="#s1">문제</a></li><li><a href="#s2">판단</a></li><li><a href="#s3">과정</a></li><li><a href="#s4">결과</a></li><li><a href="#s5">배운 점</a></li><li><a href="#s6">링크</a></li></ol></nav>
       <section class="camp-step" aria-labelledby="s1">
         <h2 id="s1"><span>1</span> 문제</h2>
         <p>물건을 직접 파는 셀러와 소상공인은 제품을 찍을 수는 있습니다. 하지만 인스타그램 릴스(세로 짧은 영상)는 처음부터 광고처럼 보이면 3초 안에 넘겨집니다.</p>

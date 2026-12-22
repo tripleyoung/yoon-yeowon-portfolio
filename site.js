@@ -96,7 +96,10 @@
         reveal(item, { scroll: false });
         if (detail) {
           const top = detail.getBoundingClientRect().top;
-          if (top < 0 || top > window.innerHeight - 140) {
+          // Under the map (phones) it is always brought up. Asking whether it is in view would be answered wrong
+          // while the page is still moving; whether it lies under the map does not depend on where the page is.
+          const under = top >= (trigger.closest(".tl") ?? trigger).getBoundingClientRect().bottom;
+          if (under || top < 0 || top > window.innerHeight - 140) {
             const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
             detail.scrollIntoView({ behavior, block: "start" });
           }
@@ -246,28 +249,97 @@
   });
 })();
 
-// Space view: on a wide screen every part of the page floats in one 3D scene and opens in place.
-// The document itself is untouched: without this script, on phones, with ?view=doc and in print
-// it stays the scrolling page.
+// The character beside the name follows the pointer with its head and eyes. One picture holds 95 views (19 across, 5 down)
+// taken in a Modak character studio; a second holds the eye band of each view with the eyes closed.
+// The character is the Modak family-wardrobe chibi. A spring drives the direction and the nearest view is drawn whole, so the face stays sharp;
+// the views are 3.6 degrees apart, close enough to read as one motion. The eyes blink from the closed-eye band.
+// The desk prints this same canvas on the photo: `character.canvas` resolves to it, `character.paint` is called when it changes.
+const character = { paint: null };
+character.canvas = (() => {
+  const me = document.querySelector(".me");
+  if (!me) return Promise.resolve(null);
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const COLS = 19, ROWS = 5, W = 260, H = 312;
+  // top/band: where the closed-eye strip sits in a view. face: how far down the box the face is.
+  const skin = { top: 114, band: 141, face: 0.5 };
+  const load = (src) => new Promise((done, fail) => {
+    const img = new Image();
+    img.onload = () => done(img);
+    img.onerror = fail;
+    img.src = src;
+  });
+  return Promise.all([load("assets/me-kid.webp"), load("assets/me-kid-blink.webp")]).then(([views, closed]) => {
+    // One canvas pixel is one pixel of the sheet: the closed-eye strip meets the view it lies on without a seam.
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    canvas.setAttribute("aria-hidden", "true");
+    me.append(canvas);
+    const ctx = canvas.getContext("2d");
+    const aim = { x: 0, y: 0 }, at = { x: 0, y: 0 }, speed = { x: 0, y: 0 };
+    let last = 0, blinkAt = performance.now() + 1800, drawn = "", running = false;
+
+    // Draw one whole view. Views of different head angles are never laid over each other: that reads as a ghost.
+    const show = (sheet, cell, top, col, row) => {
+      ctx.drawImage(sheet, col * W, row * cell, W, cell, 0, top, W, cell);
+    };
+    const frame = (time) => {
+      if (!running) return;
+      if (!calm) requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (time - last) / 1000 || 0.016);
+      last = time;
+      const goalX = aim.x, goalY = aim.y;
+      for (const k of ["x", "y"]) {
+        const goal = k === "x" ? goalX : goalY;
+        speed[k] += (goal - at[k]) * 70 * dt;
+        speed[k] *= Math.exp(-11 * dt);
+        at[k] += speed[k] * dt;
+      }
+      if (time > blinkAt + 190) blinkAt = time + 2400 + Math.random() * 3600;
+      const phase = (time - blinkAt) / 190;
+      const lid = phase > 0 && phase < 1 ? Math.sin(Math.PI * phase) ** 0.6 : 0;
+      const col = Math.round((Math.max(-1, Math.min(1, at.x)) + 1) / 2 * (COLS - 1));
+      const row = Math.round((Math.max(-1, Math.min(1, at.y)) + 1) / 2 * (ROWS - 1));
+      const shut = lid > 0.5;
+      const key = `${col} ${row} ${shut}`;
+      if (key === drawn) return;
+      drawn = key;
+      show(views, H, 0, col, row);
+      if (shut) show(closed, skin.band, skin.top, col, row);
+      if (character.paint) character.paint();
+    };
+    const wake = (on) => {
+      if (on === running) return;
+      running = on;
+      if (on) { last = performance.now(); requestAnimationFrame(frame); }
+    };
+    if (!calm) addEventListener("pointermove", (event) => {
+      const box = me.getBoundingClientRect();
+      if (!box.width) return;
+      // The turn is measured from the face and saturates smoothly with distance.
+      const dx = event.clientX - (box.left + box.width / 2), dy = event.clientY - (box.top + box.height * skin.face);
+      aim.x = Math.tanh(dx / (innerWidth * 0.3));
+      aim.y = Math.tanh(dy / (innerHeight * 0.34));
+    }, { passive: true });
+    document.documentElement.addEventListener("pointerleave", () => { aim.x = aim.y = 0; });
+    let seen = true;
+    new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; wake(seen && !document.hidden); }).observe(me);
+    document.addEventListener("visibilitychange", () => wake(seen && !document.hidden));
+    wake(true);
+    return canvas;
+  }).catch(() => null);
+})();
+
+// The desk: in every window the whole portfolio lies on one cutting mat, and each part opens in place on a sheet of
+// paper. A tall window gets the same things laid out on a tall mat. Without this script and in print the page is a plain
+// document. What things look like is desk.js; where they lie is styles.css; which part is open is the address.
 (() => {
   const root = document.documentElement;
   const main = document.getElementById("main");
   const hero = document.getElementById("top");
   const projects = document.getElementById("projects");
   if (!main || !hero || !projects) return;
-  // Height never switches the view on a computer: a short window gets the same scene, scaled (see `shrink`).
-  // A phone turned sideways keeps the document, where touch targets stay full size.
-  const wide = matchMedia(
-    "(min-width: 720px) and (min-height: 620px), (min-width: 720px) and (hover: hover) and (pointer: fine)",
-  );
-  // The scene has one layout, drawn for a window at least this big; a smaller window shows that same layout scaled down.
-  const FULL_WIDTH = 1100;
-  const FULL_HEIGHT = 620;
-  const HEADER = 72;
-  // The intro panel is centred 34px below the window's centre (under the header); this much of the height is not its.
-  const INTRO_CLEARANCE = 122;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const forcedDoc = new URLSearchParams(location.search).get("view") === "doc";
   const text = (el) => {
     if (!el) return "";
     const copy = el.cloneNode(true);
@@ -276,70 +348,107 @@
     return copy.textContent.replace(/\s+/g, " ").trim();
   };
 
-  const rooms = [...main.querySelectorAll("#live, #camp, #projects article, #cases, #closing")];
-  const layout = {
-    live: [45, 6, -120], camp: [72, 68, -40], modak: [23, 33, 70], "voice-ai": [71, 22, -70], space: [88, 52, 10],
-    fortune: [56, 58, 90], platform: [21, 76, -30], cases: [45, 88, -150], closing: [72, 90, -160],
+  const rooms = [...main.querySelectorAll("#camp, #projects article, #cases")];
+  // One thing each work says about itself.
+  const FACTS = {
+    modak: "엔진부터 직접 만든 3D",
+    "voice-ai": "메모리 3.9→1.1GB",
+    space: "도구 여섯 개를 한 앱에",
+    fortune: "Google Play 5천+",
+    platform: "공통 인증과 결제",
+  };
+  const NAMES = { camp: "프로젝트 3칸" };
+  // What lies on the desk for each camp project, and the two short lines beside it.
+  const CASES = {
+    "camp-lease.html": { things: [["lease", -3], ["loupe", 45]], lines: ["전월세 계약서에서", "위험한 특약을 찾아 줍니다."] },
+    "camp-napda.html": { things: [["strip", 7], ["reel", -4]], lines: ["릴스 광고의", "첫 3초를 만들어 줍니다."] },
   };
 
-  const switcher = document.createElement("a");
-  switcher.className = "view-switch";
-  const hub = document.createElement("nav");
-  hub.className = "hub";
+  const make = (tag, className, content) => {
+    const el = document.createElement(tag);
+    el.className = className;
+    if (content) el.textContent = content;
+    return el;
+  };
+  // A place on the desk. The still picture shows until the 3D body stands there, or for good without WebGL.
+  const thing = (kind, turn = 0, el = make("span", "thing")) => {
+    el.dataset.thing = kind;
+    el.dataset.turn = turn;
+    if (!["loupe", "ruler"].includes(kind)) el.style.setProperty("--still", `url("assets/desk/${kind === "screen" ? "screen-modak" : kind}.webp")`);
+    return el;
+  };
+
+  const hub = make("nav", "hub");
   hub.setAttribute("aria-label", "전체 보기");
-  const space = document.createElement("div");
-  space.className = "hub-space";
-  for (const size of ["a", "b"]) {
-    const orbit = document.createElement("span");
-    orbit.className = `hub-orbit hub-orbit-${size}`;
-    orbit.setAttribute("aria-hidden", "true");
-    space.append(orbit);
-  }
+  const mat = make("div", "hub-mat");
+  hub.append(mat);
+  const works = make("span", "hub-works");
   const nodes = new Map();
   for (const room of rooms) {
-    const node = document.createElement("a");
-    const picture = room.matches("article") ? room.querySelector("figure img") : null;
-    const [x, y, z] = layout[room.id] || [50, 50, 0];
+    const node = make("a", "hub-node");
     node.href = `#${room.id}`;
-    node.className = `hub-node ${picture ? "hub-screen" : "hub-orb"}`;
-    node.style.setProperty("--x", x);
-    node.style.setProperty("--y", y);
-    node.style.setProperty("--z", z);
     node.dataset.room = room.id;
-    const body = document.createElement("span");
-    body.className = "hub-body";
-    const face = document.createElement("span");
-    face.className = picture ? "hub-thumb" : "hub-disc";
-    if (picture) {
-      const img = document.createElement("img");
-      img.src = picture.getAttribute("src");
-      img.alt = "";
-      img.width = picture.width;
-      img.height = picture.height;
-      face.append(img);
-    }
-    const kicker = document.createElement("span");
-    kicker.className = "hub-kicker";
-    kicker.textContent = text(room.querySelector(".project-kicker, .eyebrow"));
-    const name = document.createElement("span");
-    name.className = "hub-name";
-    name.textContent = text(room.querySelector("h2, h3"));
-    const label = document.createElement("span");
-    label.className = "hub-label";
-    label.append(kicker, name);
-    body.append(face, label);
-    node.append(body);
-    space.append(node);
+    node.draggable = false;
     nodes.set(room.id, node);
+    if (FACTS[room.id]) {
+      NAMES[room.id] = text(room.querySelector("h2, h3"));
+      node.classList.add("hub-work");
+      node.append(make("span", "hub-name hub-face", NAMES[room.id]), make("span", "hub-fact", FACTS[room.id]));
+      works.append(node);
+    } else if (room.id === "cases") {
+      // The career lies on a ruler that counts months: the same names and dates as the timeline it opens.
+      NAMES.cases = text(room.querySelector("h2"));
+      node.classList.add("hub-career");
+      const eras = [...room.querySelectorAll(".tl-node")].map((era) => {
+        const date = text(era.querySelector(".tl-date"));
+        const month = ([, year, at]) => Number(year) * 12 + Number(at) - 1;
+        const dates = [...date.matchAll(/(\d{4})\.(\d{1,2})/g)].map(month);
+        return { name: text(era.querySelector(".tl-name")), date, from: dates[0], to: dates[1] };
+      });
+      const today = new Date(), first = eras[0].from, months = today.getFullYear() * 12 + today.getMonth() + 1 - first;
+      const ruler = thing("ruler");
+      Object.assign(ruler.dataset, { from: first, months });
+      node.append(ruler, make("span", "hub-name hub-face", NAMES.cases));
+      for (const era of eras) {
+        const stop = make("span", "hub-era");
+        stop.style.setProperty("--from", ((era.from - first) / months).toFixed(4));
+        stop.append(make("span", "hub-era-name", era.name), make("span", "sr-only", ` ${era.date} `));
+        node.append(stop);
+      }
+    } else {
+      node.classList.add("hub-text", `hub-${room.id}`);
+      node.append(make("span", "hub-name hub-face", "세 칸 모아 보기 →"));
+    }
   }
-  hub.append(space);
+  // The three slots, as the section itself states them. A finished case opens with one click.
+  const slots = [...document.querySelectorAll("#camp .camp-card")].map((card, index) => {
+    const go = card.querySelector(".camp-go");
+    const own = go && CASES[go.getAttribute("href")];
+    const slot = make(go ? "a" : "span", `hub-case hub-case-${index + 1}`);
+    if (go) slot.href = go.getAttribute("href");
+    slot.draggable = false;
+    for (const [kind, turn] of own ? own.things : [["tape", 0]]) slot.append(thing(kind, turn));
+    const words = make("span", "hub-case-words");
+    words.append(make("span", "hub-case-turn", text(card.querySelector(".live-kicker"))), make("span", "hub-case-name", text(card.querySelector("h3"))));
+    if (own) {
+      const result = card.querySelector(".camp-result");
+      for (const line of own.lines) words.append(make("span", "hub-case-line", line));
+      words.append(make("strong", "hub-case-result", text(result.querySelector("strong"))), make("span", "hub-case-note", text(result.querySelector("span"))));
+    }
+    slot.append(words);
+    return slot;
+  });
+  // The display shows whichever work is pointed at, and opens it.
+  const screen = thing("screen", 0, make("div", "thing hub-screen"));
+  let shown = nodes.get("modak");
+  mat.append(nodes.get("camp"), ...slots, screen, works, nodes.get("cases"));
+  const photo = hero.querySelector(".me");
+  if (photo) thing("photo", -4, photo);
 
-  const dock = document.createElement("nav");
-  dock.className = "hub-dock";
+  const dock = make("nav", "hub-dock");
   dock.setAttribute("aria-label", "공간 이동");
   const dockLink = (className) => {
-    const link = document.createElement("a");
-    link.className = className;
+    const link = make("a", className);
     dock.append(link);
     return link;
   };
@@ -349,238 +458,57 @@
   homeLink.textContent = "전체 보기";
   const nextLink = dockLink("hub-next");
 
-  // ---- background: stars, nebula and the portal, drawn by one fragment shader ----
-  const canvas = document.createElement("canvas");
-  canvas.className = "space-bg";
-  canvas.setAttribute("aria-hidden", "true");
-  // Each part has its own sky: the two nebula colours. Going through the portal is how the sky changes.
-  const MOODS = {
-    "": [0.03, 0.13, 0.15, 0.13, 0.06, 0.2],
-    live: [0.03, 0.16, 0.09, 0.04, 0.1, 0.18],
-    camp: [0.05, 0.14, 0.12, 0.06, 0.09, 0.2],
-    modak: [0.22, 0.11, 0.04, 0.05, 0.1, 0.22],
-    "voice-ai": [0.17, 0.14, 0.03, 0.03, 0.14, 0.09],
-    space: [0.03, 0.08, 0.22, 0.11, 0.05, 0.24],
-    fortune: [0.17, 0.04, 0.17, 0.21, 0.08, 0.1],
-    platform: [0.02, 0.15, 0.17, 0.03, 0.07, 0.22],
-    cases: [0.19, 0.07, 0.04, 0.1, 0.04, 0.16],
-    closing: [0.1, 0.1, 0.12, 0.08, 0.06, 0.16],
-  };
-  const moodOf = (room) => MOODS[(room && room.id) || ""] || MOODS[""];
-  const sky = { time: 0, mouse: [0, 0], aim: [0, 0], focus: [0, 0], hover: 0, hoverAim: 0, portal: 0, dim: 0, dimAim: 0, mood: [...MOODS[""]], moodAim: MOODS[""] };
-  let gl = null;
-  let uniforms = null;
-  const startSky = () => {
-    try {
-      gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" });
-    } catch (error) {
-      gl = null;
-    }
-    if (!gl) return;
-    // A lost context leaves a blank, bright canvas over the page and nothing redraws it when motion is reduced.
-    // Treat it as no WebGL at all: the still background takes over, the same as on a machine without it.
-    canvas.addEventListener("webglcontextlost", () => {
-      gl = null;
-      canvas.hidden = true;
-      root.classList.remove("has-sky");
-    });
-    const compile = (type, source) => {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
-    };
-    const vertex = compile(gl.VERTEX_SHADER, "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}");
-    const fragment = compile(
-      gl.FRAGMENT_SHADER,
-      `precision highp float;
-uniform vec2 uRes;uniform float uTime;uniform vec2 uMouse;uniform vec2 uFocus;
-uniform float uHover;uniform float uPortal;uniform float uDim;uniform vec3 uDrop[12];uniform vec3 uA;uniform vec3 uB;
-float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
-float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+vec2(17.1,9.2);a*=.5;}return s;}
-float stars(vec2 uv,float scale,float seed){vec2 g=uv*scale;vec2 id=floor(g);vec2 f=fract(g)-.5;
-  float h=hash(id+seed);if(h<.9)return 0.;
-  vec2 o=(vec2(hash(id+seed+1.3),hash(id+seed+2.7))-.5)*.7;
-  float tw=.65+.35*sin(uTime*(.6+h*2.4)+h*40.);
-  return (1.-smoothstep(0.,.09*(h-.86)*7.,length(f-o)))*tw;}
-vec2 toUv(vec2 px){return (vec2(px.x,uRes.y-px.y)-.5*uRes)/uRes.y;}
-// Glass drops: circles joined by a smooth minimum, so two that come close stretch a neck and merge.
-float field(vec2 uv){float d=9.;
-  for(int i=0;i<12;i++){vec3 q=uDrop[i];if(q.z>0.){float s=length(uv-toUv(q.xy))-q.z/uRes.y;
-    float h=clamp(.5+.5*(s-d)/.075,0.,1.);d=mix(s,d,h)-.075*h*(1.-h);}}
-  return d;}
-vec3 sky(vec2 uv){
-  vec2 f=toUv(uFocus);
-  vec2 d=uv-f;float r=length(d);float a=atan(d.y,d.x);
-  float pw=uPortal;
-  // A black hole at the picked spot: it opens, drags the sky round and inward, then its horizon takes the screen.
-  float open=smoothstep(0.,.26,pw);
-  float pull=smoothstep(.04,.72,pw);
-  float grow=smoothstep(.6,1.,pw);
-  float Rh=open*.11+grow*grow*2.6;
-  float twist=uHover*.5*exp(-r*5.)+pull*(5.*exp(-r*1.5)+1.4/(1.+r*5.));
-  float ca=cos(twist),sa=sin(twist);
-  float bend=min(Rh*Rh*1.8/(r*r+.003),.94);
-  vec2 w=f+mat2(ca,-sa,sa,ca)*d*(1.+pull*1.7*exp(-r*1.2))*(1.-bend);
-  vec2 drift=uMouse*.03;
-  float n1=fbm(w*1.5+drift+vec2(uTime*.008,0.));
-  float n2=fbm(w*2.6-drift*2.+vec2(4.2,uTime*.011));
-  vec3 col=vec3(.016,.022,.042);
-  col+=uA*pow(n1,2.4)*1.7;
-  col+=uB*pow(n2,3.2)*1.9;
-  float st=stars(w+drift*.6,34.,1.)*.55+stars(w+drift*1.4,19.,7.)*.8+stars(w+drift*2.6,9.,13.)*1.1;
-  col+=vec3(.82,.92,1.)*st;
-  col*=1.-.45*uDim;
-  float halo=exp(-pow((r-.19)/.035,2.))*(.55+.45*sin(a*3.+r*26.-uTime*2.2));
-  col+=vec3(.25,.85,.72)*halo*uHover*.34+vec3(.5,.35,1.)*exp(-r*9.)*uHover*.16;
-  vec3 hot=uA/max(max(uA.r,max(uA.g,uA.b)),.001);vec3 deep=uB/max(max(uB.r,max(uB.g,uB.b)),.001);
-  float lr=log(r+.02);float flow=uTime*1.5+pw*8.;
-  float infall=stars(vec2(a*2.4+lr*1.6,lr*1.7+flow),7.,21.)+stars(vec2(a*3.7+lr*2.3,lr*2.5+flow*1.5),5.,33.);
-  col+=(hot*.75+.25)*infall*pull*exp(-max(r-Rh,0.)*2.4)*1.5*(1.-grow);
-  float disk=exp(-pow((r-Rh*1.6)/(Rh*.42+.004),2.))*(.55+.45*sin(a*2.+lr*9.+uTime*6.));
-  float doppler=.5+.5*cos(a-.6-uTime*.5);
-  col+=mix(deep,hot+.25,doppler)*disk*open*1.7*(1.-grow);
-  float photon=exp(-abs(r-Rh*1.05)*mix(170.,26.,grow));
-  col+=vec3(1.,.95,.86)*photon*open*.95*(1.-smoothstep(.92,1.,pw));
-  col*=mix(1.,smoothstep(Rh*.9,Rh,r),step(.0005,open));
-  return col;}
-void main(){
-  vec2 uv=(gl_FragCoord.xy-.5*uRes)/uRes.y;
-  float fade=1.-smoothstep(.05,.45,uPortal);
-  float d=field(uv);
-  vec2 g=vec2(field(uv+vec2(.0025,0.))-d,field(uv+vec2(0.,.0025))-d);
-  vec2 n=g/max(length(g),1e-5);
-  float inside=(1.-smoothstep(-.003,.003,d))*fade;
-  float t=clamp(-d/.075,0.,1.);
-  float edge=(1.-t)*(1.-t);
-  vec3 col=sky(uv-n*edge*.095*inside);
-  vec3 irid=.5+.5*cos(atan(n.y,n.x)+vec3(0.,2.09,4.19)+uTime*.35);
-  col=mix(col,col*1.14+vec3(.012,.03,.042),inside);
-  col+=pow(1.-t,4.)*inside*(vec3(.45,.9,.84)*.24+irid*.2);
-  col+=vec3(1.)*pow(max(dot(n,normalize(vec2(-.55,.8))),0.),5.)*edge*inside*.6;
-  col+=vec3(.6,.7,1.)*pow(max(dot(n,normalize(vec2(.6,-.75))),0.),9.)*edge*inside*.32;
-  col*=1.-(1.-smoothstep(0.,.045,d))*(1.-inside)*.26*fade;
-  gl_FragColor=vec4(col,1.);}`,
-    );
-    const program = gl.createProgram();
-    if (!vertex || !fragment || !program) return void (gl = null);
-    gl.attachShader(program, vertex);
-    gl.attachShader(program, fragment);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return void (gl = null);
-    gl.useProgram(program);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const at = gl.getAttribLocation(program, "p");
-    gl.enableVertexAttribArray(at);
-    gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-    uniforms = {};
-    for (const name of ["uRes", "uTime", "uMouse", "uFocus", "uHover", "uPortal", "uDim", "uDrop", "uA", "uB"])
-      uniforms[name] = gl.getUniformLocation(program, name);
-  };
-  // Drop slots: one per glass orb in the scene, one that trails the pointer, the rest drift on their own.
-  const drops = new Float32Array(36);
-  const orbs = [...nodes.values()].filter((node) => node.classList.contains("hub-orb"));
-  const pointer = { x: -999, y: -999, lagX: -999, lagY: -999, seen: false };
-  const placeDrops = (step) => {
-    drops.fill(0);
-    let slot = 0;
-    const put = (x, y, r) => {
-      if (slot < 12 && r > 0) drops.set([x * scale, y * scale, r * scale], slot * 3);
-      slot += 1;
-    };
-    const swell = 1 - Math.min(sky.portal * 3, 1);
-    for (const orb of orbs) {
-      const box = current ? null : orb.querySelector(".hub-disc").getBoundingClientRect();
-      const hot = orb.matches(":hover, :focus-visible") ? 1.16 : 1;
-      put(box ? box.left + box.width / 2 : 0, box ? box.top + box.height / 2 : 0, box ? Math.min(box.width / 2, 90) * hot * swell : 0);
-    }
-    slot = Math.max(slot, 6);
-    const ease = Math.min(step * 5, 1);
-    pointer.lagX += (pointer.x - pointer.lagX) * ease;
-    pointer.lagY += (pointer.y - pointer.lagY) * ease;
-    put(pointer.lagX, pointer.lagY, pointer.seen && !current && !calm.matches ? 30 * swell : 0);
-    for (let i = 0; i < 4; i += 1)
-      put(
-        innerWidth * (0.5 + 0.44 * Math.sin(sky.time * 0.06 + i * 2.1)),
-        innerHeight * (0.56 + 0.36 * Math.cos(sky.time * 0.075 + i * 1.7)),
-        (22 + i * 11) * swell,
-      );
-  };
-  let scale = 1;
-  const fit = () => {
-    scale = Math.min(devicePixelRatio || 1, 1.5);
-    canvas.width = Math.round(innerWidth * scale);
-    canvas.height = Math.round(innerHeight * scale);
-    if (gl) gl.viewport(0, 0, canvas.width, canvas.height);
-  };
-  const paint = () => {
-    if (!gl) return;
-    gl.uniform2f(uniforms.uRes, canvas.width, canvas.height);
-    gl.uniform1f(uniforms.uTime, sky.time);
-    gl.uniform2f(uniforms.uMouse, sky.mouse[0], sky.mouse[1]);
-    gl.uniform2f(uniforms.uFocus, sky.focus[0] * scale, sky.focus[1] * scale);
-    gl.uniform1f(uniforms.uHover, sky.hover);
-    gl.uniform1f(uniforms.uPortal, sky.portal);
-    gl.uniform1f(uniforms.uDim, sky.dim);
-    gl.uniform3f(uniforms.uA, sky.mood[0], sky.mood[1], sky.mood[2]);
-    gl.uniform3f(uniforms.uB, sky.mood[3], sky.mood[4], sky.mood[5]);
-    gl.uniform3fv(uniforms.uDrop, drops);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  };
-
-  let active = false;
   let current = null;
-  let tween = null;
-  let frame = 0;
-  let last = 0;
-  const liveOpen = () => Boolean(document.querySelector(".live-stage iframe"));
-  const tick = (now) => {
-    frame = 0;
-    const step = Math.min((now - last) / 1000, 0.05);
-    last = now;
-    sky.time += step;
-    if (tween) {
-      const t = Math.min((now - tween.start) / tween.ms, 1);
-      sky.portal = tween.from + (tween.to - tween.from) * t;
-      if (t === 1) {
-        const done = tween.done;
-        tween = null;
-        if (done) done();
-      }
+  let rest = 0; // how far down the desk the reader was: a short phone sees a little less than all of it
+
+  // ---- the 3D bodies ----
+  const shotOf = (room) => room.querySelector("figure img");
+  let desk = null;
+  let starting = false;
+  const everything = () => [photo, ...hub.querySelectorAll("[data-thing]")].filter(Boolean);
+  const play = () => desk && desk.play(!current && !calm.matches && !document.hidden);
+  const startDesk = async () => {
+    if (starting) return;
+    starting = true;
+    try {
+      const [{ startDesk: start }, face] = await Promise.all([import("./desk.js"), character.canvas]);
+      if (!face || current) return void (starting = false);
+      const made = await start({
+        elements: everything,
+        frame: hub,
+        unit: () => mat.getBoundingClientRect().width / Number(getComputedStyle(root).getPropertyValue("--mw")),
+        photo: face,
+        // A lost context leaves an empty canvas. The still pictures take over, the same as on a computer without WebGL.
+        onLost: () => {
+          desk = null;
+          root.classList.remove("has-desk");
+          character.paint = null;
+        },
+      });
+      if (!made) return;
+      document.body.append(made.canvas);
+      await Promise.all([made.ready(), made.show(shotOf(document.getElementById(shown.dataset.room)).getAttribute("src"), true)]);
+      made.place();
+      desk = made;
+      character.paint = made.repaint;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!desk) return;
+        root.classList.add("has-desk");
+        play();
+        if (!calm.matches && !current) setTimeout(() => desk && !current && desk.read(), 900);
+        // The other works' pictures, so the display and the flight never wait for one.
+        for (const id of Object.keys(FACTS)) new Image().src = shotOf(document.getElementById(id)).getAttribute("src");
+      }));
+    } catch (error) {
+      desk = null; // no 3D here: the still pictures are already on the desk
     }
-    const ease = Math.min(step * 6, 1);
-    sky.mouse[0] += (sky.aim[0] - sky.mouse[0]) * ease;
-    sky.mouse[1] += (sky.aim[1] - sky.mouse[1]) * ease;
-    sky.hover += (sky.hoverAim - sky.hover) * ease;
-    sky.dim += (sky.dimAim - sky.dim) * ease;
-    let moodGap = 0;
-    for (let i = 0; i < 6; i += 1) {
-      sky.mood[i] += (sky.moodAim[i] - sky.mood[i]) * Math.min(ease * 1.6, 1);
-      moodGap = Math.max(moodGap, Math.abs(sky.moodAim[i] - sky.mood[i]));
-    }
-    space.style.setProperty("--ry", `${(-9 + sky.mouse[0] * 7).toFixed(2)}deg`);
-    space.style.setProperty("--rx", `${(3 - sky.mouse[1] * 5).toFixed(2)}deg`);
-    placeDrops(step);
-    paint();
-    const settling = Math.abs(sky.dim - sky.dimAim) > 0.01 || Math.abs(sky.hover - sky.hoverAim) > 0.01 || moodGap > 0.004;
-    if (active && !document.hidden && (tween || settling || (!current && !calm.matches && !liveOpen()))) kick();
   };
-  const kick = () => {
-    if (frame || !active) return;
-    last = performance.now();
-    frame = requestAnimationFrame(tick);
-  };
-  const run = (to, ms, done) => {
-    if (calm.matches) {
-      sky.portal = 0;
-      if (done) done();
-      return kick();
-    }
-    tween = { from: sky.portal, to, ms, start: performance.now(), done };
-    kick();
+  const point = (node) => {
+    if (!node.matches(".hub-work")) return;
+    shown = node;
+    hub.querySelectorAll(".hub-work").forEach((work) => work.classList.toggle("is-on", work === node));
+    screen.style.setProperty("--still", `url("assets/desk/screen-${node.dataset.room}.webp")`);
+    if (desk) desk.show(shotOf(document.getElementById(node.dataset.room)).getAttribute("src"));
   };
 
   // ---- which part is open is decided by the address, so every existing link keeps working ----
@@ -596,7 +524,7 @@ void main(){
     } catch (error) {
       target = null;
     }
-    // "프로젝트" names the whole list, which is the overview itself; from there it opens the first project.
+    // "프로젝트" names the whole list, which is the desk itself; from there it opens the first project.
     if (target === projects) return { target: rooms.find((room) => projects.contains(room)), room: rooms.find((room) => projects.contains(room)) };
     const room = target ? rooms.find((candidate) => candidate.contains(target)) : null;
     return { target, room: room || null };
@@ -604,18 +532,17 @@ void main(){
   const show = (room, target) => {
     const previous = current;
     // A term card belongs to the part it was opened in; it must not outlive that part.
-    if (room !== current) document.querySelector(".term-card-close")?.click();
+    if (room !== current) {
+      document.querySelector(".term-card-close")?.click();
+      root.classList.remove("is-laid");
+    }
     main.querySelectorAll(".is-room, .has-room").forEach((el) => el.classList.remove("is-room", "has-room"));
     current = room;
-    sky.dimAim = room ? 1 : 0;
-    sky.moodAim = moodOf(room);
-    if (calm.matches) sky.mood = [...sky.moodAim];
     if (!room) {
       delete root.dataset.room;
-      scrollTo({ top: 0, behavior: "instant" });
+      scrollTo({ top: rest, behavior: "instant" });
       if (previous) nodes.get(previous.id).focus({ preventScroll: true });
-      shrink();
-      return kick();
+      return;
     }
     root.dataset.room = room.id;
     room.classList.add("is-room");
@@ -627,9 +554,9 @@ void main(){
     const before = rooms[(index + rooms.length - 1) % rooms.length];
     const after = rooms[(index + 1) % rooms.length];
     prevLink.href = `#${before.id}`;
-    prevLink.textContent = `← ${nodes.get(before.id).querySelector(".hub-name").textContent}`;
+    prevLink.textContent = `← ${NAMES[before.id]}`;
     nextLink.href = `#${after.id}`;
-    nextLink.textContent = `${nodes.get(after.id).querySelector(".hub-name").textContent} →`;
+    nextLink.textContent = `${NAMES[after.id]} →`;
     // Where to scroll is measured on the flat layout: the entrance transform would bend the positions of a
     // long part, and a smooth scroll would still be running when the next one starts.
     room.style.animation = "none";
@@ -639,220 +566,265 @@ void main(){
     room.style.animation = "";
     room.setAttribute("tabindex", "-1");
     room.focus({ preventScroll: true });
-    kick();
   };
-  // One moving thing carries the eye from the first frame to the last: the picked card's own picture grows and
-  // travels until it IS the picture of the opened part (and goes back the same way). Everything else only fades,
-  // and the sky drifts to the part's colours. No flash, no cut.
-  const MORPH = 640;
-  const EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
-  const faceOf = (node) => node.querySelector(".hub-thumb, .hub-disc");
-  const shotOf = (room) => {
-    const shot = room.querySelector("figure img");
-    return shot && shot.getClientRects().length ? shot : null;
+  const settle = () => {
+    play();
+    if (current) return;
+    if (desk) desk.place();
+    else startDesk();
   };
-  const boxOf = (el, clip) => {
-    const at = el.getBoundingClientRect();
-    const top = clip ? Math.max(at.top, 84) : at.top;
-    const bottom = clip ? Math.min(at.bottom, innerHeight - 20) : at.bottom;
-    return { left: at.left, top, width: at.width, height: Math.max(bottom - top, 40), radius: getComputedStyle(el).borderRadius };
+
+  // ---- opening and closing: one thing carries the eye from the first frame to the last ----
+  // A work's picture leaves the display and flies, straightening, until it IS the picture on the opened sheet.
+  // Anything without a picture starts as the paper it is and grows into the sheet. The rest slides off the mat.
+  const FLIGHT = 520;
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+  const cornersOf = (box) => [[box.left, box.top], [box.right, box.top], [box.right, box.bottom], [box.left, box.bottom]];
+  // The matrix that lays a w × h box over any four corners, perspective included.
+  const over = (w, h, [[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) => {
+    const ax = x1 - x2, ay = y1 - y2, bx = x3 - x2, by = y3 - y2, cx = x0 - x1 + x2 - x3, cy = y0 - y1 + y2 - y3;
+    const all = ax * by - bx * ay, g = (cx * by - bx * cy) / all, k = (ax * cy - cx * ay) / all;
+    return `matrix3d(${[(x1 - x0 + g * x1) / w, (y1 - y0 + g * y1) / w, 0, g / w, (x3 - x0 + k * x3) / h, (y3 - y0 + k * y3) / h, 0, k / h, 0, 0, 1, 0, x0, y0, 0, 1].join()})`;
   };
-  const frameOf = (box, opacity) => ({
-    left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`,
-    borderRadius: box.radius, opacity,
-  });
+  const screenNow = () => (desk && desk.corners()) || { cut: 1, points: cornersOf(screen.getBoundingClientRect()) };
   let carrier = null;
-  const carry = (shot, from, to, cover, done) => {
+  const flying = (el) => {
     if (carrier) carrier.remove();
-    carrier = document.createElement(shot ? "img" : "div");
-    carrier.className = shot ? "carrier" : "carrier carrier-glass";
-    carrier.setAttribute("aria-hidden", "true");
-    if (shot) {
-      carrier.alt = "";
-      carrier.src = shot.currentSrc || shot.src;
-    }
-    document.body.append(carrier);
-    const mine = carrier;
-    // A picture lands on the same picture and stays solid; a glass body dissolves into the panel it becomes.
-    const end = shot ? 1 : 0;
-    const motion = mine.animate([frameOf(from, 1), { ...frameOf(to, end), offset: 1 }], { duration: MORPH, easing: EASE, fill: "forwards" });
-    cover.style.visibility = "hidden";
-    motion.finished.then(() => {
-      cover.style.visibility = "";
-      mine.animate([{ opacity: end }, { opacity: 0 }], { duration: 140, fill: "forwards" }).finished.then(() => {
-        mine.remove();
-        if (carrier === mine) carrier = null;
-      });
-      if (done) done();
-    }, () => {});
-    return mine;
+    carrier = el;
+    el.setAttribute("aria-hidden", "true");
+    document.body.append(el);
   };
+  const land = (el, done) => {
+    if (done) done();
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: "forwards" }).finished.then(() => {
+      el.remove();
+      if (carrier === el) carrier = null;
+    });
+  };
+  // `from` and `to` are asked every frame: the display keeps leaning with the pointer while its picture is in the air.
+  const flyPicture = (shot, from, to, done, curve = ease) => {
+    const img = make("img", "carrier");
+    img.alt = "";
+    img.src = shot.currentSrc || shot.src;
+    const { width: w, height: h } = shot.getBoundingClientRect().width ? shot.getBoundingClientRect() : { width: shot.width, height: shot.height };
+    img.style.width = `${w}px`;
+    img.style.height = `${h}px`;
+    flying(img);
+    let start = 0;
+    const step = (now) => {
+      const t = curve(Math.max(0, Math.min(1, (now - start) / FLIGHT))), a = from(), b = to();
+      const cut = a.cut + (b.cut - a.cut) * t;
+      img.style.transform = over(w, h * cut, a.points.map(([x, y], i) => [x + (b.points[i][0] - x) * t, y + (b.points[i][1] - y) * t]));
+      img.style.clipPath = `inset(0 0 ${((1 - cut) * 100).toFixed(3)}% 0)`;
+      if (t < 1 && carrier === img) requestAnimationFrame(step);
+      else if (carrier === img) land(img, done);
+    };
+    img.decode().catch(() => {}).then(() => {
+      if (desk) desk.light(false); // the display goes dark only once its picture is really in the air
+      step((start = performance.now()));
+    });
+  };
+  const laySheet = (from, to, turn, done, back) => {
+    const paper = make("div", "carrier carrier-paper");
+    Object.assign(paper.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.right - to.left}px`, height: `${to.bottom - to.top}px` });
+    flying(paper);
+    const w = to.right - to.left, h = to.bottom - to.top;
+    const small = {
+      transform: `translate(${from.left + from.width / 2 - to.left - w / 2}px, ${from.top + from.height / 2 - to.top - h / 2}px) rotate(${turn}deg) scale(${from.width / w}, ${from.height / h})`,
+    };
+    const frames = [small, { transform: "translate(0px, 0px) rotate(0deg) scale(1, 1)" }];
+    paper.animate(back ? frames.reverse() : frames, { duration: FLIGHT - 60, easing: back ? "cubic-bezier(0.2, 0.6, 0.2, 1)" : "cubic-bezier(0.6, 0, 0.2, 1)", fill: "forwards" }).finished.then(() => land(paper, done), () => {});
+    return paper;
+  };
+  const seen = (el) => {
+    const box = el.getBoundingClientRect();
+    return { left: box.left, right: box.right, top: Math.max(box.top, 0), bottom: Math.min(box.bottom, innerHeight) };
+  };
+  // The sheet the picture lay on leaves by the edge of the desk it came in from.
+  const slideOff = (box) => {
+    const paper = make("div", "carrier carrier-paper");
+    Object.assign(paper.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.right - box.left}px`, height: `${box.bottom - box.top}px`, zIndex: 4 });
+    document.body.append(paper);
+    paper.animate([{ transform: "none" }, { transform: `translateY(${innerHeight}px)` }], { duration: 340, easing: "cubic-bezier(0.5, 0, 0.8, 0.5)", fill: "forwards" }).finished.then(() => paper.remove());
+  };
+  const startOf = (node) => (node.matches(".hub-case") ? node.querySelector("[data-thing='lease'], [data-thing='strip']") : node).getBoundingClientRect();
+  const turnOf = (node) => (node.matches(".hub-case") ? Number(node.querySelector("[data-thing='lease'], [data-thing='strip']").dataset.turn) : 0);
+  const whole = (shot) => () => ({ cut: 1, points: cornersOf(shot.getBoundingClientRect()) });
+
   let diving = false;
   const route = () => {
-    if (!active || diving) return;
+    if (diving) return;
     const { target, room } = roomFor();
     if (room === current) return show(room, target);
     const leaving = current;
-    const shot = leaving && !room && !calm.matches ? shotOf(leaving) : null;
-    const from = leaving && !room && !calm.matches ? boxOf(shot || leaving, !shot) : null;
+    const moving = leaving && !room && !calm.matches;
+    const shot = moving && FACTS[leaving.id] && shotOf(leaving).getClientRects().length ? shotOf(leaving) : null;
+    const sheet = moving && seen(leaving);
+    const from = shot ? whole(shot)() : sheet;
+    const picture = shot && { currentSrc: shot.currentSrc || shot.src, getBoundingClientRect: ((box) => () => box)(shot.getBoundingClientRect()) };
+    if (moving && shot) point(nodes.get(leaving.id));
     show(room, target);
-    if (!from) return;
-    // Back to the overview: the picture returns to its card while the rest fades back in.
-    const face = faceOf(nodes.get(leaving.id));
+    if (!moving) return settle();
+    // Back to the desk: the picture returns to the display, or the sheet to where it was taken from.
     root.classList.add("is-surfacing");
-    carry(shot, from, boxOf(face), face, () => root.classList.remove("is-surfacing"));
+    if (shot) slideOff(sheet);
+    if (desk) {
+      desk.sweep(true, 0);
+      desk.sweep(false, FLIGHT);
+      desk.light(!shot);
+    }
+    settle();
+    const done = () => {
+      root.classList.remove("is-surfacing");
+      if (desk) desk.light(true);
+    };
+    if (shot) flyPicture(picture, () => from, screenNow, done, (t) => 1 - (1 - t) ** 3);
+    else laySheet(nodes.get(leaving.id).getBoundingClientRect(), from, 0, done, true);
   };
   const dive = (node) => {
     const goal = rooms.find((room) => `#${room.id}` === node.hash);
-    const face = faceOf(node);
-    const from = boxOf(face);
-    // Where it will land is read from the opened layout and put back before anything is painted.
-    show(goal, goal);
-    const shot = shotOf(goal);
-    const landing = shot || goal;
-    const to = boxOf(landing, !shot);
-    show(null, null);
     diving = true;
+    rest = scrollY;
+    if (FACTS[goal.id]) point(node);
+    // Where it will land is read from the opened layout and put back before anything is painted.
+    const from = startOf(node);
+    show(goal, goal);
+    const shot = FACTS[goal.id] ? shotOf(goal) : null;
+    goal.style.animation = "none"; // measured where the sheet comes to rest, not where it slides in from
+    const to = shot ? whole(shot)() : seen(goal);
+    const size = shot && shot.getBoundingClientRect();
+    goal.style.animation = "";
+    show(null, null);
     root.classList.add("is-diving");
-    sky.moodAim = moodOf(goal);
-    kick();
-    carry(shot ? face.querySelector("img") || shot : null, from, to, face, () => {
-      landing.style.visibility = "";
-      root.classList.remove("is-diving", "is-arriving");
-    });
+    if (desk) {
+      desk.play(false);
+      desk.sweep(true, FLIGHT - 60);
+    }
+    const done = () => {
+      if (shot) shot.style.visibility = "";
+      root.classList.remove("is-diving", "is-laying");
+      if (!shot) root.classList.add("is-laid");
+      if (desk) desk.light(true);
+    };
+    if (shot) {
+      const start = screenNow();
+      flyPicture({ currentSrc: shot.currentSrc || shot.src, getBoundingClientRect: () => size }, () => start, () => to, done);
+    } else laySheet(from, to, 0, done);
     setTimeout(() => {
       diving = false;
-      root.classList.add("is-arriving");
-      if (shot) landing.style.visibility = "hidden";
+      if (shot) shot.style.visibility = "hidden";
+      else root.classList.add("is-laying");
       if (location.hash !== node.hash) location.hash = node.hash;
       route();
-    }, MORPH * 0.42);
+    }, FLIGHT * 0.45);
   };
+  const plain = (event) => !(calm.matches || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
   hub.addEventListener("click", (event) => {
-    const node = event.target.closest(".hub-node");
-    if (!node || calm.matches || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.target === screen) return shown.click();
+    const node = event.target.closest(".hub-node, a.hub-case");
+    if (!node || !plain(event)) return;
     event.preventDefault();
-    if (!diving) dive(node);
+    if (diving) return;
+    if (node.matches(".hub-node")) return dive(node);
+    // A case is a page of its own: its paper grows until it is that page.
+    diving = true;
+    root.classList.add("is-diving");
+    if (desk) {
+      desk.play(false);
+      desk.sweep(true, FLIGHT - 60);
+    }
+    const side = innerWidth > 720 ? Math.max(28, (innerWidth - 1248) / 2) : 10; // where the sheet of that page lies (.camp-case)
+    laySheet(startOf(node), { left: side, right: innerWidth - side, top: innerWidth > 720 ? 106 : 84, bottom: innerHeight }, turnOf(node));
+    setTimeout(() => location.assign(node.href), FLIGHT - 120);
   });
-  const aimAt = (node) => {
-    if (diving || current) return;
-    const box = node.querySelector(".hub-thumb, .hub-disc").getBoundingClientRect();
-    sky.focus = [box.left + box.width / 2, box.top + box.height / 2];
-    sky.hoverAim = 1;
-    kick();
-  };
-  const rest = () => {
-    sky.hoverAim = 0;
-    kick();
+  // Coming back with the browser's own button can bring this page back exactly as it was left.
+  addEventListener("pageshow", (event) => {
+    if (!event.persisted || !diving) return;
+    diving = false;
+    if (carrier) carrier.remove();
+    carrier = null;
+    root.classList.remove("is-diving");
+    if (desk) desk.sweep(false, FLIGHT);
+    play();
+  });
+
+  // Arrow keys walk the desk in reading order.
+  addEventListener("keydown", (event) => {
+    if (document.querySelector("dialog[open]")) return;
+    if (event.key === "Escape" && current) location.hash = "#top";
+    const amount = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!amount || current || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    const links = [...hub.querySelectorAll("a")];
+    const at = links.indexOf(document.activeElement);
+    links[at < 0 ? (amount > 0 ? 0 : links.length - 1) : (at + amount + links.length) % links.length].focus({ preventScroll: true });
+  });
+  // Pointing: a name puts its work on the display, a project's things come up off the mat.
+  const raise = (slot, up) => {
+    if (desk && !calm.matches) slot.querySelectorAll("[data-thing]").forEach((el) => desk.lift(el, up));
   };
   for (const node of nodes.values()) {
-    node.addEventListener("pointerenter", () => aimAt(node));
-    node.addEventListener("pointerleave", rest);
-    node.addEventListener("focus", () => aimAt(node));
-    node.addEventListener("blur", rest);
+    node.addEventListener("pointerenter", () => !diving && point(node));
+    node.addEventListener("focus", () => !diving && !current && point(node));
   }
-  // The pointer lights the glass it is over, leans the title, and tips the picture it is on.
-  let tipped = null;
+  for (const slot of slots.filter((one) => one.href)) {
+    slot.addEventListener("pointerenter", () => raise(slot, true));
+    slot.addEventListener("pointerleave", () => raise(slot, false));
+    slot.addEventListener("focus", () => raise(slot, true));
+    slot.addEventListener("blur", () => raise(slot, false));
+  }
   addEventListener("pointermove", (event) => {
-    if (!active) return;
-    root.style.setProperty("--mx", `${event.clientX}px`);
-    root.style.setProperty("--my", `${event.clientY}px`);
-    if (calm.matches) return;
-    const px = (event.clientX / innerWidth) * 2 - 1;
-    const py = (event.clientY / innerHeight) * 2 - 1;
-    root.style.setProperty("--px", px.toFixed(3));
-    root.style.setProperty("--py", py.toFixed(3));
-    const picture = current && !liveOpen() ? event.target.closest?.(".is-room .image-link, .has-room .image-link") : null;
-    if (tipped && tipped !== picture) {
-      tipped.style.removeProperty("--tx");
-      tipped.style.removeProperty("--ty");
-    }
-    tipped = picture;
-    if (picture) {
-      const box = picture.getBoundingClientRect();
-      picture.style.setProperty("--tx", (((event.clientX - box.left) / box.width) * 2 - 1).toFixed(3));
-      picture.style.setProperty("--ty", (((event.clientY - box.top) / box.height) * 2 - 1).toFixed(3));
-    }
-    if (current) return;
-    pointer.x = event.clientX;
-    pointer.y = event.clientY;
-    if (!pointer.seen) {
-      pointer.seen = true;
-      pointer.lagX = pointer.x;
-      pointer.lagY = pointer.y;
-    }
-    sky.aim = [px, py];
+    if (current || !desk || calm.matches) return;
+    desk.aim((event.clientX / innerWidth) * 2 - 1, (event.clientY / innerHeight) * 2 - 1);
+    // Over the contract the reading glass goes where the pointer goes.
+    const sheet = hub.querySelector("[data-thing='lease']").getBoundingClientRect();
+    const on = event.clientX > sheet.left && event.clientX < sheet.right && event.clientY > sheet.top && event.clientY < sheet.bottom;
+    if (on) desk.peer(event.clientX, event.clientY);
+    else desk.peer();
   });
-  addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !active || !current || document.querySelector("dialog[open]")) return;
-    location.hash = "#top";
+  const level = () => {
+    if (!desk) return;
+    desk.aim(0, 0);
+    desk.peer();
+  };
+  root.addEventListener("pointerleave", level);
+  addEventListener("pointercancel", level);
+  addEventListener("pointerup", (event) => event.pointerType === "touch" && level());
+  // A phone held at another angle is an eye at another place over the desk. Whatever angle it is held at for a while
+  // becomes the straight view again. Phones that ask for permission first are not asked: they simply hold still.
+  let held = null;
+  addEventListener("deviceorientation", ({ beta, gamma }) => {
+    if (beta === null || current || !desk || calm.matches) return;
+    held ??= { beta, gamma };
+    desk.aim((gamma - held.gamma) / 16, (beta - held.beta) / 16);
+    held.beta += (beta - held.beta) * 0.01;
+    held.gamma += (gamma - held.gamma) * 0.01;
   });
   addEventListener("hashchange", route);
-  const shrink = () => {
-    const scale = Math.max(0.3, Math.min(1, innerWidth / FULL_WIDTH, (innerHeight - HEADER) / (FULL_HEIGHT - HEADER)));
-    root.classList.toggle("is-scaled", active && scale < 1);
-    root.style.setProperty("--fit", scale.toFixed(4));
-    // The intro panel has to fit between the header and the bottom edge, whatever its text wraps to. It is
-    // measured, not guessed from the window size: the note goes first, and only then the panel itself shrinks.
-    root.classList.remove("no-note");
-    root.style.setProperty("--intro-fit", "1");
-    if (!active || current) return;
-    const room = (innerHeight - INTRO_CLEARANCE) / scale;
-    if (hero.offsetHeight > room) root.classList.add("no-note");
-    if (hero.offsetHeight > room) root.style.setProperty("--intro-fit", (room / hero.offsetHeight).toFixed(4));
-  };
-  document.fonts?.ready.then(shrink);
-  addEventListener("resize", () => {
-    shrink();
-    if (!active) return;
-    fit();
-    kick();
-  });
-  document.addEventListener("visibilitychange", kick);
-  // Entering or leaving Modak changes whether the sky may keep animating next to it.
-  new MutationObserver(kick).observe(main, { childList: true, subtree: true });
+  addEventListener("resize", () => !current && desk && desk.place());
+  matchMedia("print").addEventListener("change", ({ matches }) => matches || settle());
+  document.addEventListener("visibilitychange", play);
 
-  const apply = () => {
-    const want = wide.matches && !forcedDoc;
-    switcher.hidden = !wide.matches;
-    switcher.href = forcedDoc ? "./" : "?view=doc";
-    switcher.textContent = forcedDoc ? "공간으로 보기" : "문서로 보기";
-    if (want === active) return;
-    active = want;
-    root.classList.toggle("in-space", active);
-    shrink();
-    if (active) {
-      main.before(hub);
-      document.body.append(dock, canvas);
-      if (!gl) startSky();
-      canvas.hidden = !gl;
-      root.classList.toggle("has-sky", Boolean(gl));
-      fit();
-      route();
-      kick();
-    } else {
-      show(null);
-      root.classList.remove("has-sky");
-      hub.remove();
-      dock.remove();
-      canvas.remove();
-    }
-  };
-  document.body.append(switcher);
-  wide.addEventListener("change", apply);
-  apply();
+  main.before(hub);
+  document.body.append(dock);
+  point(shown);
+  route();
+  // An address that names a part finds its sheet already lying there: the browser scrolls to it on its own, and would
+  // measure a sheet that is still sliding in.
+  if (current) root.classList.add("is-laid");
+  settle();
 })();
 
-// Soft bodies: in the space view every button and piece of display type is a small spring-mass body.
+// Soft bodies: on the desk every button and piece of display type is a small spring-mass body.
 // It leans and bulges toward a pointer that comes near, squashes when pressed, and wobbles back to rest.
 (() => {
   const root = document.documentElement;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const PICK =
-    "a, button, summary, h1, h2, h3, .hub-label, .hub-thumb, .note-tags span, .eyebrow, .project-kicker, .cm-verdict, .tl-node";
+    "a, button, summary, h1, h2, h3, .note-tags span, .eyebrow, .project-kicker, .cm-verdict, .tl-node";
   // Only controls and display type: links and terms inside running text stay ordinary text.
-  const SKIP = ".image-link, .hub-node, .skip-link, .term, .term-card *, dialog *, p a, li a, dd a, dt a, td a, figcaption a";
-  const WHERE = ".header, .hub, .hub-dock, .view-switch, #top, .is-room, .has-room, .footer";
+  const SKIP = ".image-link, .hub-node, .hub-case, .skip-link, .term, .term-card *, dialog *, p a, li a, dd a, dt a, td a, figcaption a";
+  const WHERE = ".header, .hub, .hub-dock, #top, .is-room, .has-room";
   const STIFF = 190;
   const DAMP = 13;
   let bodies = [];
@@ -879,7 +851,7 @@ void main(){
         el.classList.add("soft-inline");
       }
       const box = el.getBoundingClientRect();
-      if (box.width < 8 || box.width > 760 || box.height > 220) continue;
+      if (box.width < 8 || box.width > 760 || box.height > 340) continue;
       const body = old || { el, x: 0, y: 0, sx: 0, sy: 0, vx: 0, vy: 0, vsx: 0, vsy: 0, moved: false };
       body.hw = box.width / 2;
       body.hh = box.height / 2;
@@ -956,10 +928,10 @@ void main(){
     cursor.vx *= 0.6;
     cursor.vy *= 0.6;
     idle = awake ? 0 : idle + dt;
-    if (root.classList.contains("in-space") && !calm.matches && idle < 0.4) wake();
+    if (idle < 0.4) wake();
   };
   const wake = () => {
-    if (frame || calm.matches || !root.classList.contains("in-space")) return;
+    if (frame || calm.matches) return;
     last = performance.now();
     frame = requestAnimationFrame(step);
   };
@@ -1009,19 +981,16 @@ void main(){
   };
   addEventListener("scroll", refresh, { passive: true, capture: true });
   addEventListener("resize", refresh);
-  new MutationObserver(() => {
-    if (!root.classList.contains("in-space")) bodies.forEach((body) => release(body.el));
-    refresh();
-  }).observe(root, { attributes: true, attributeFilter: ["class", "data-room"] });
+  new MutationObserver(refresh).observe(root, { attributes: true, attributeFilter: ["class", "data-room"] });
   document.addEventListener("toggle", refresh, true);
 })();
 
-// Every letter reacts: in the space view the text of what is on screen is split into words and letters, and the
+// Every letter reacts: on the desk the text of what is on screen is split into words and letters, and the
 // letters near the pointer swell, lean toward it and spring back. Text content, selection and search stay the same.
 (() => {
   const root = document.documentElement;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const WHERE = ".header, .hub, .hub-dock, .view-switch, #top, .is-room, .has-room";
+  const WHERE = ".header, .hub, .hub-dock, #top, .is-room, .has-room";
   const SKIP = "script, style, svg, iframe, canvas, select, textarea, input, .sr-only, .soft-char, [aria-hidden='true']";
   const REACH = 64;
   const STIFF = 210;
@@ -1058,7 +1027,12 @@ void main(){
         }
         parts.append(word);
       }
-      node.replaceWith(parts);
+      // A flex box would turn every word into an item of its own and push the words apart by its gap.
+      if (/flex|grid/u.test(getComputedStyle(node.parentElement).display)) {
+        const run = document.createElement("soft-r");
+        run.append(parts);
+        node.replaceWith(run);
+      } else node.replaceWith(parts);
     }
   };
   let since = 0;
@@ -1105,9 +1079,10 @@ void main(){
           // Text drawn by clipping an ancestor's background would vanish once a letter moves on its own:
           // such a word stays whole unless its letters carry the paint themselves.
           const unpainted = /, 0\)$|^transparent$/u.test(ink.color) && ink.backgroundImage === "none";
-          word.control = unpainted || Boolean(word.el.closest("a, button, summary, label"));
+          word.control = unpainted || Boolean(word.el.closest("a, button, summary, label") && !word.el.closest(".hub"));
         }
         // Inside a control the control itself is the soft body; its letters stay whole so its name reads as written.
+        // What is printed on the desk is a link too, but it is print, not a control: its letters react.
         if (!word.control && dx * dx + dy * dy < REACH * REACH) for (const letter of lettersOf(word)) live.add(letter);
       }
     }
@@ -1150,7 +1125,7 @@ void main(){
     if (live.size || stale) wake();
   };
   const wake = () => {
-    if (frame || calm.matches || !root.classList.contains("in-space")) return;
+    if (frame || calm.matches) return;
     last = performance.now();
     frame = requestAnimationFrame(step);
   };
@@ -1177,84 +1152,4 @@ void main(){
   document.addEventListener("toggle", refresh, true);
   new MutationObserver(refresh).observe(root, { attributes: true, attributeFilter: ["class", "data-room"] });
   refresh();
-})();
-
-// The character beside the name follows the pointer with its head and eyes. One picture holds 95 views (19 across, 5 down)
-// taken in a Modak character studio; a second holds the eye band of each view with the eyes closed.
-// The character is the Modak family-wardrobe chibi. A spring drives the direction and the nearest view is drawn whole, so the face stays sharp;
-// the views are 3.6 degrees apart, close enough to read as one motion. The eyes blink from the closed-eye band.
-(() => {
-  const me = document.querySelector(".me");
-  if (!me || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const COLS = 19, ROWS = 5, W = 260, H = 312;
-  // top/band: where the closed-eye strip sits in a view. face: how far down the box the face is.
-  const skin = { top: 114, band: 141, face: 0.5 };
-  const load = (src) => new Promise((done, fail) => {
-    const img = new Image();
-    img.onload = () => done(img);
-    img.onerror = fail;
-    img.src = src;
-  });
-  Promise.all([load("assets/me-kid.webp"), load("assets/me-kid-blink.webp")]).then(([views, closed]) => {
-    const canvas = document.createElement("canvas");
-    canvas.setAttribute("aria-hidden", "true");
-    me.append(canvas);
-    const ctx = canvas.getContext("2d");
-    const aim = { x: 0, y: 0 }, at = { x: 0, y: 0 }, speed = { x: 0, y: 0 };
-    let last = 0, blinkAt = performance.now() + 1800, drawn = "", running = false;
-
-    const fit = () => {
-      const box = me.getBoundingClientRect();
-      const scale = Math.min(devicePixelRatio || 1, 2);
-      const w = Math.max(1, Math.round(box.width * scale)), h = Math.max(1, Math.round(box.height * scale));
-      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; drawn = ""; }
-    };
-    // Draw one whole view. Views of different head angles are never laid over each other: that reads as a ghost.
-    const show = (sheet, cell, top, col, row) => {
-      ctx.drawImage(sheet, col * W, row * cell, W, cell, 0, top / H * canvas.height, canvas.width, cell / H * canvas.height);
-    };
-    const frame = (time) => {
-      if (!running) return;
-      requestAnimationFrame(frame);
-      const dt = Math.min(0.05, (time - last) / 1000 || 0.016);
-      last = time;
-      const goalX = aim.x, goalY = aim.y;
-      for (const k of ["x", "y"]) {
-        const goal = k === "x" ? goalX : goalY;
-        speed[k] += (goal - at[k]) * 70 * dt;
-        speed[k] *= Math.exp(-11 * dt);
-        at[k] += speed[k] * dt;
-      }
-      if (time > blinkAt + 190) blinkAt = time + 2400 + Math.random() * 3600;
-      const phase = (time - blinkAt) / 190;
-      const lid = phase > 0 && phase < 1 ? Math.sin(Math.PI * phase) ** 0.6 : 0;
-      const col = Math.round((Math.max(-1, Math.min(1, at.x)) + 1) / 2 * (COLS - 1));
-      const row = Math.round((Math.max(-1, Math.min(1, at.y)) + 1) / 2 * (ROWS - 1));
-      const shut = lid > 0.5;
-      const key = `${col} ${row} ${shut}`;
-      if (key === drawn) return;
-      drawn = key;
-      show(views, H, 0, col, row);
-      if (shut) show(closed, skin.band, skin.top, col, row);
-    };
-    const wake = (on) => {
-      if (on === running) return;
-      running = on;
-      if (on) { last = performance.now(); fit(); requestAnimationFrame(frame); }
-    };
-    addEventListener("pointermove", (event) => {
-      const box = me.getBoundingClientRect();
-      if (!box.width) return;
-      // The turn is measured from the face and saturates smoothly with distance.
-      const dx = event.clientX - (box.left + box.width / 2), dy = event.clientY - (box.top + box.height * skin.face);
-      aim.x = Math.tanh(dx / (innerWidth * 0.3));
-      aim.y = Math.tanh(dy / (innerHeight * 0.34));
-    }, { passive: true });
-    document.documentElement.addEventListener("pointerleave", () => { aim.x = aim.y = 0; });
-    new ResizeObserver(fit).observe(me);
-    let seen = true;
-    new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; wake(seen && !document.hidden); }).observe(me);
-    document.addEventListener("visibilitychange", () => wake(seen && !document.hidden));
-    wake(true);
-  }).catch(() => {});
 })();

@@ -1,1 +1,3 @@
-{}
+{
+  "rewrites": [{ "source": "/assets/yoon-yeowon-portfolio.pdf", "destination": "/moved.html" }]
+}

@@ -9,13 +9,13 @@
 .camp-strengths b { display: block; font-size: 13px; color: var(--green); font-weight: 600; }
 @media (max-width: 900px) { .camp-grid { grid-template-columns: 1fr; } }
 
-.camp-case { max-width: 860px; padding-top: 132px; padding-bottom: 72px; }
+.camp-case { max-width: 860px; padding-top: 72px; padding-bottom: 72px; }
 .camp-case h1 { margin: 8px 0 0; font-size: 40px; line-height: 1.25; letter-spacing: -0.04em; }
 .camp-lead { margin-top: 16px; font-size: 18px; line-height: 1.75; color: var(--lead); }
 .camp-meta { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; }
 .camp-meta li { padding: 4px 10px; border: 1px solid var(--line3); border-radius: 999px; color: var(--muted); }
 .camp-shot { margin: 32px 0 0; }
-.camp-shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.camp-shot > img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 .camp-shot figcaption { margin-top: 8px; font-size: 12px; color: var(--muted); }
 .camp-step { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); }
 .camp-step h2 { font-size: 24px; letter-spacing: -0.03em; line-height: 1.4; }
@@ -40,17 +40,144 @@
 .camp-links a span { display: inline; color: inherit; }
 .camp-nav { margin-top: 56px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
 @media (max-width: 720px) {
-  .camp-case { padding-top: 104px; }
+  .camp-case { padding-top: 44px; }
   .camp-case h1 { font-size: 30px; }
   .camp-lead { font-size: 16px; }
   .camp-step h2 { font-size: 22px; }
   .camp-split { grid-template-columns: 1fr; }
   .camp-table tbody th { white-space: normal; }
 }
-/* 낮은 창의 공간 보기: 소개 카드가 넘치지 않게 역량 이름만 한 줄로 */
-@media screen and (max-height: 760px) {
-  html.in-space .camp-strengths { margin-top: 10px; gap: 6px; }
-  html.in-space .camp-strengths li { padding: 3px 9px; }
-  html.in-space .camp-strengths span { display: none; }
-  html.in-space .camp-strengths b { font-size: 12px; }
+
+/* 3칸 카드의 그림: 실제 화면에서 결과가 보이는 부분만 잘라 보여 준다 */
+/* 카드 그림: 책상 위에 놓인 바로 그 물건들 */
+.camp-pic { display: block; position: relative; aspect-ratio: 1.5; margin-bottom: 18px; overflow: hidden; border-radius: var(--radius); background: #186049 linear-gradient(150deg, #1f7254, #125039); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.camp-pic :is(img, video) { position: absolute; width: auto; max-width: none; }
+.camp-pic-lease img { height: 158%; left: 50%; top: -14%; translate: -50% 0; }
+.camp-pic-napda video { height: 122%; left: 20%; top: -21%; border: 4px solid #15181a; border-radius: 16px; rotate: -4deg; box-shadow: 0 10px 22px -6px rgba(4, 30, 20, 0.7); }
+.camp-pic-napda img { height: 128%; right: 4%; top: -14%; }
+.camp-pic-wait { border: 1px dashed var(--line3); background: none; }
+.camp-result { margin-top: auto; padding-top: 18px; font-size: 13px; color: var(--muted); }
+.camp-result strong { display: block; font-size: 26px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.3; color: var(--ink); }
+
+/* 케이스 쪽: 결과를 맨 위에 그림으로, 본문은 왼쪽에 단계 이름을 두고 읽는다 */
+.camp-lead { max-width: 46em; }
+.camp-proof { margin: 40px 0 0; padding: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); }
+.camp-proof > p { font-size: 14px; line-height: 1.7; color: var(--muted); }
+.camp-proof-title { margin-bottom: 4px; font-size: 22px !important; font-weight: 600; letter-spacing: -0.035em; color: var(--ink) !important; }
+.proof-row { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 4.6em; align-items: center; gap: 8px 24px; margin-top: 24px; font-size: 14px; }
+.proof-row > strong { font-size: 32px; font-weight: 700; letter-spacing: -0.05em; line-height: 1; text-align: right; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.proof-row > strong small { margin-left: 4px; font-size: 14px; font-weight: 500; letter-spacing: 0; }
+.proof-row.is-last > strong { color: var(--ink); }
+.proof-row b { display: block; font-size: 15px; font-weight: 600; }
+.proof-row span { color: var(--muted); }
+.proof-dots { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 5px; }
+.proof-dots i { aspect-ratio: 1; border-radius: 50%; background: var(--muted); }
+.is-last .proof-dots i { background: var(--green); }
+.proof-dots i.miss { background: none; box-shadow: inset 0 0 0 2px var(--warn); }
+.proof-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; margin-top: 24px; }
+.proof-pair h3 { font-size: 15px; font-weight: 600; }
+.proof-big { margin-top: 6px; font-size: 52px; font-weight: 700; letter-spacing: -0.06em; line-height: 1.1; color: var(--ink); }
+.proof-bar { display: grid; grid-template-columns: 4em minmax(0, 1fr); align-items: center; gap: 12px; margin-top: 14px; font-size: 13px; color: var(--muted); }
+.proof-bar div { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.proof-bar i { flex: none; width: calc(var(--v) * (100% - 6.4em)); min-width: 3px; height: 20px; border-radius: 0 4px 4px 0; background: var(--muted); }
+.proof-bar.is-after i { background: var(--green); }
+.proof-bar.is-after div { color: var(--ink); font-weight: 600; }
+@media (min-width: 960px) {
+  .camp-step { display: grid; grid-template-columns: 220px minmax(0, 1fr); padding-top: 32px; }
+  .camp-step > * { grid-column: 2; min-width: 0; }
+  .camp-step > h2 { grid-column: 1; grid-row: 1 / span 9; align-self: start; position: sticky; top: 134px; }
+  .camp-step > h2 + * { margin-top: 0; }
+  .camp-step > :is(p, ul) { max-width: 44em; }
 }
+@media (max-width: 720px) {
+  .camp-proof { margin-top: 28px; padding: 20px 18px; }
+  .proof-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .proof-row .proof-dots { grid-column: 1 / -1; grid-row: 2; gap: 3px; }
+  .proof-row > strong { font-size: 26px; }
+  .proof-pair { grid-template-columns: 1fr; gap: 28px; }
+  .proof-big { font-size: 42px; }
+}
+@media print {
+  .camp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .camp-card { padding: 12px; }
+  .camp-result strong { font-size: 18px; }
+}
+@media print { .proof-dots i, .proof-bar i { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+/* 세로로 긴 화면을 찍은 그림은 소개 글 옆에 필요한 부분만 둔다 */
+.camp-shot .camp-pic { aspect-ratio: 1; margin: 0; }
+.camp-shot .camp-pic-lease img { width: 379%; height: auto; left: -131.6%; top: -56%; translate: none; }
+/* 냅다의 훅 영상: 세로 영상이라 소개와 결과 옆에 길게 둔다 */
+.camp-film video { display: block; width: 100%; height: auto; border-radius: 14px; background: #15181a; }
+@media (min-width: 960px) {
+  .camp-case-side { position: relative; }
+  .camp-case-side > .camp-shot { position: absolute; top: 52px; right: 52px; width: 264px; margin: 0; }
+  .camp-case-side > :is(.eyebrow, h1, .camp-lead, .camp-meta) { margin-right: 312px; }
+  .camp-case-side > .camp-proof { margin-top: 112px; }
+  .camp-case-side > .camp-film ~ .camp-proof { margin: 40px 312px 0 0; }
+}
+@media (max-width: 720px) { .live-card .camp-pic-wait { display: none; } }
+@media print { #projects { break-before: page; } }
+@media (min-width: 560px) and (max-width: 959px) { .camp-case-side > .camp-shot { max-width: 360px; } }
+
+/* 카드 안의 작은 결과 그림: 케이스 맨 위 그림과 같은 값, 같은 비율 */
+.camp-mini { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); align-items: center; gap: 7px 8px; margin-top: 16px; font-size: 13px; line-height: 1.3; letter-spacing: -0.03em; white-space: nowrap; color: var(--muted); }
+.mini-dots { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; }
+.mini-dots i { aspect-ratio: 1; border-radius: 50%; background: var(--muted); }
+.mini-dots.is-after i { background: var(--green); }
+.mini-dots i.miss { background: none; box-shadow: inset 0 0 0 1.5px var(--warn); }
+.mini-bar { display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
+.mini-bar i { flex: none; width: calc(var(--v) * (100% - 6em)); height: 12px; border-radius: 0 3px 3px 0; background: var(--muted); }
+.mini-bar.is-after { color: var(--ink); font-weight: 600; }
+.mini-bar.is-after i { background: var(--green); }
+.camp-mini + .camp-result { margin-top: 0; }
+@media print { .camp-mini i { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* 카드의 결과 그림이 케이스 맨 위 그림으로 이어진다. 지원하지 않는 브라우저는 그냥 넘어간다 */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  .camp-mini-lease, .proof-lease { view-transition-name: proof-lease; }
+  .camp-mini-napda, .proof-napda { view-transition-name: proof-napda; }
+  /* 앞 화면이 먼저 사라지고 새 화면이 나타난다. 두 화면의 글이 겹쳐 보이는 순간이 없다 */
+  ::view-transition-old(*) { animation: vt-out 0.08s ease-out both; }
+  ::view-transition-new(*) { animation: vt-in 0.2s ease-out 0.06s both; }
+  @keyframes vt-out { to { opacity: 0; } }
+  @keyframes vt-in { from { opacity: 0; } }
+  /* 책상에서 커진 종이와 열린 칸의 종이가 그대로 케이스 쪽의 종이다. 글만 새로 나타난다 */
+  .carrier-paper, #camp.is-room, .camp-case { view-transition-name: sheet; }
+  ::view-transition-old(sheet) { animation: vt-blank 0.07s linear both; } /* 옛 글은 새 글이 나타나기 전에 지워지고 종이만 남는다 */
+  @keyframes vt-blank { to { filter: contrast(0) brightness(2); } }
+  ::view-transition-old(sheet):only-child { animation: vt-out 0.2s ease-out both; } /* 돌아온 화면에 종이가 없으면 걷힌다 */
+  ::view-transition { background: #186049; }
+  ::view-transition-group(*) { animation-duration: 0.42s; animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1); }
+}
+
+/* 가리키면 "처음"에서 "고친 뒤"로 실제로 바뀌는 것을 보여 준다. 가만히 있을 때는 늘 결과 그대로다 */
+@media screen and (prefers-reduced-motion: no-preference) {
+  a:is(:hover, :focus-visible) .mini-bar.is-after i { animation: from-before 0.6s cubic-bezier(0.45, 0, 0.25, 1); }
+  a:is(:hover, :focus-visible) .mini-dots.is-after i:nth-child(n + 22):not(.miss) { animation: from-miss 0.6s cubic-bezier(0.45, 0, 0.25, 1); }
+  @keyframes from-before { from { width: calc(100% - 6em); background: var(--muted); } }
+  @keyframes from-miss { from, 35% { background: transparent; box-shadow: inset 0 0 0 1.5px var(--warn); } }
+}
+
+/* 케이스 쪽 단계 줄: 지금 어디고 무엇이 남았는지 */
+.camp-toc { display: block; position: sticky; top: 72px; z-index: 9; margin: 40px 0 0; background: var(--paper); border-bottom: 1px solid var(--line); }
+.camp-toc ol { display: grid; grid-template-columns: repeat(6, auto); justify-content: space-between; margin: 0; padding: 0; list-style: none; }
+.camp-toc a { display: block; padding: 13px 2px 11px; border-bottom: 2px solid transparent; font-size: 15px; line-height: 1.4; letter-spacing: -0.03em; color: var(--muted); }
+.camp-toc a:hover { color: var(--ink); }
+.camp-toc a.is-read { color: var(--lead); border-color: var(--line3); }
+.camp-toc a[aria-current] { color: var(--green); font-weight: 600; border-color: var(--green); }
+.camp-toc + .camp-step { border-top: 0; margin-top: 24px; }
+.camp-step h2 { scroll-margin-top: 150px; }
+@media (min-width: 960px) { .camp-step > h2 { top: 152px; } }
+@media print { .camp-toc { display: none; } }
+
+/* 케이스 쪽도 같은 책상이다: 매트 위에 놓인 종이 한 장 */
+@media screen {
+  body.camp-page { background: var(--mat-grain), var(--mat-grid) 50% 0 / 60px 60px, var(--mat); }
+  .camp-case { width: min(1248px, calc(100% - 56px)); max-width: none; margin: 34px auto 60px; padding: 46px 52px 54px; border-radius: 3px; background: var(--paper); box-shadow: 0 1px 2px rgba(4, 30, 20, 0.35), 0 26px 50px -20px rgba(4, 30, 20, 0.6); }
+}
+@media screen {
+  .camp-page .footer { width: min(1248px, calc(100% - 56px)); max-width: none; border-color: rgba(255, 253, 240, 0.35); --ink: var(--mat-ink); --muted: #d9e8dd; --green: var(--tape); color: var(--mat-ink); }
+}
+@media (max-width: 959px) { .camp-film { max-width: 230px; margin: 28px auto 0; } }
+@media screen and (max-width: 720px) { .camp-case { width: calc(100% - 20px); margin: 12px auto 40px; padding: 24px 16px 28px; } }
