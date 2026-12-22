@@ -620,6 +620,39 @@ test('pointing at a name puts that work on the display, and a click on the displ
   await expect(page.locator('html')).toHaveAttribute('data-room', 'space');
 });
 
+test('a picture in the air never shows up anywhere but where it takes off', async ({ page }) => {
+  const hub = page.getByRole('navigation', { name: '전체 보기' });
+  await expect(page.locator('html')).toHaveClass(/has-desk/);
+  // Where each flown picture is at the moment it enters the document: the browser may paint it right then.
+  await page.evaluate(() => {
+    const seen: { x: number; y: number }[] = [];
+    Object.assign(window, { takeoffs: seen });
+    new MutationObserver(changes => changes.forEach(change => change.addedNodes.forEach(node => {
+      if (!(node instanceof HTMLImageElement) || !node.classList.contains('carrier')) return;
+      const box = node.getBoundingClientRect();
+      seen.push({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
+    }))).observe(document.body, { childList: true });
+  });
+  const takeoffs = () => page.evaluate(() => (window as unknown as { takeoffs: { x: number; y: number }[] }).takeoffs);
+  const inside = (box: { x: number; y: number; width: number; height: number }, point: { x: number; y: number }) =>
+    point.x > box.x && point.x < box.x + box.width && point.y > box.y && point.y < box.y + box.height;
+
+  const display = (await hub.locator('.hub-screen').boundingBox())!;
+  await hub.locator('a[href="#modak"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-room', 'modak');
+  await expect(page.locator('.carrier')).toHaveCount(0);
+  expect(await takeoffs()).toHaveLength(1);
+  expect(inside(display, (await takeoffs())[0]), 'it leaves from the display').toBe(true);
+
+  const picture = await page.locator('#modak').evaluate(sheet => {
+    const box = [...sheet.querySelectorAll('img')].find(img => img.getClientRects().length)!.getBoundingClientRect();
+    return { x: box.x, y: box.y, width: box.width, height: box.height };
+  });
+  await page.getByRole('navigation', { name: '공간 이동' }).getByRole('link', { name: '전체 보기' }).click();
+  await expect.poll(async () => (await takeoffs()).length).toBe(2);
+  expect(inside(picture, (await takeoffs())[1]), 'it leaves from the opened sheet').toBe(true);
+});
+
 test('every part is on one screen, opens in place and closes back', async ({ page }) => {
   // Still layout: the parts drift when motion is allowed, and this test is about where they are and what they open.
   await page.emulateMedia({ reducedMotion: 'reduce' });

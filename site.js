@@ -696,13 +696,17 @@ character.canvas = (() => {
     const { width: w, height: h } = shot.getBoundingClientRect().width ? shot.getBoundingClientRect() : { width: shot.width, height: shot.height };
     img.style.width = `${w}px`;
     img.style.height = `${h}px`;
+    const pose = (t) => {
+      const a = from(), b = to(), cut = a.cut + (b.cut - a.cut) * t;
+      img.style.transform = over(w, h * cut, a.points.map(([x, y], i) => [x + (b.points[i][0] - x) * t, y + (b.points[i][1] - y) * t]));
+      img.style.clipPath = `inset(0 0 ${((1 - cut) * 100).toFixed(3)}% 0)`;
+    };
+    pose(0); // placed before it is in the document: the browser may paint it while it is still being decoded
     flying(img);
     let start = 0;
     const step = (now) => {
-      const t = curve(Math.max(0, Math.min(1, (now - start) / FLIGHT))), a = from(), b = to();
-      const cut = a.cut + (b.cut - a.cut) * t;
-      img.style.transform = over(w, h * cut, a.points.map(([x, y], i) => [x + (b.points[i][0] - x) * t, y + (b.points[i][1] - y) * t]));
-      img.style.clipPath = `inset(0 0 ${((1 - cut) * 100).toFixed(3)}% 0)`;
+      const t = curve(Math.max(0, Math.min(1, (now - start) / FLIGHT)));
+      pose(t);
       if (t < 1 && carrier === img) requestAnimationFrame(step);
       else if (carrier === img) land(img, done);
     };
