@@ -249,27 +249,36 @@
   });
 })();
 
-// The character beside the name follows the pointer with its head and eyes. One picture holds 95 views (19 across, 5 down)
-// taken in a Modak character studio; a second holds the eye band of each view with the eyes closed.
-// The character is the Modak family-wardrobe chibi. A spring drives the direction and the nearest view is drawn whole, so the face stays sharp;
-// the views are 3.6 degrees apart, close enough to read as one motion. The eyes blink from the closed-eye band.
+// The character beside the name: it waves when the page opens, follows the pointer with its head and eyes, and its face
+// answers what is pointed at. Everything is a picture taken in the Modak character studio (tools/portfolio/character):
+// me-kid        95 whole views, 19 across and 5 down, 3.6 degrees apart: close enough to read as one motion
+// me-kid-<face> the part of the face that changes in each of those views: shut, joy, oh, wink
+// me-kid-wave   the greeting, frame by frame
+// One view is drawn whole at a time: laying views of different head angles over each other reads as a ghost.
 // The desk prints this same canvas on the photo: `character.canvas` resolves to it, `character.paint` is called when it changes.
-const character = { paint: null };
+const character = { paint: null, greet: () => Promise.resolve(), feel() {} };
 character.canvas = (() => {
   const me = document.querySelector(".me");
   if (!me) return Promise.resolve(null);
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const COLS = 19, ROWS = 5, W = 260, H = 312;
-  // top/band: where the closed-eye strip sits in a view. face: how far down the box the face is.
-  const skin = { top: 114, band: 141, face: 0.5 };
+  // Each picture has a margin of its own surroundings in its sheet (pack.py). It is never drawn.
+  const CELL = { w: 272, h: 320, x: 6, y: 4 };
+  // Where a face lies in its view (the numbers pack.py cut it with), and between which of its lines the eyes are:
+  // a blink takes only those, so a laughing mouth stays open through it.
+  const PATCH = { w: 148, h: 146, cell: 160, x: 6, y: 7, left: (col) => Math.round(16 + col * 4.3), top: [96, 102, 110, 120, 132], eyes: [39, 83] };
+  const WAVE = { across: 10, frames: 57, ms: 50 };
+  const BLINK = 190, DOZE = 30000;
+  // How long each face stays: a wink that is held is not a wink.
+  const LASTS = { joy: 1900, oh: 1200, wink: 700 };
   const load = (src) => new Promise((done, fail) => {
     const img = new Image();
     img.onload = () => done(img);
     img.onerror = fail;
     img.src = src;
   });
-  return Promise.all([load("assets/me-kid.webp"), load("assets/me-kid-blink.webp")]).then(([views, closed]) => {
-    // One canvas pixel is one pixel of the sheet: the closed-eye strip meets the view it lies on without a seam.
+  return load("assets/me-kid.webp").then((views) => {
+    // One canvas pixel is one pixel of the sheet: a face meets the view it lies on without a seam.
     const canvas = document.createElement("canvas");
     canvas.width = W;
     canvas.height = H;
@@ -278,49 +287,111 @@ character.canvas = (() => {
     const ctx = canvas.getContext("2d");
     const aim = { x: 0, y: 0 }, at = { x: 0, y: 0 }, speed = { x: 0, y: 0 };
     let last = 0, blinkAt = performance.now() + 1800, drawn = "", running = false;
+    const faces = {}, asked = {};
+    const fetchFace = (face) => (asked[face] ??= load(`assets/me-kid-${face}.webp`).then((img) => { faces[face] = img; }, () => {}));
+    // mood: the face it should have (null is its usual smile). worn: the face it has now.
+    let mood = null, worn = null, moodTimer = 0;
+    let wave = null, stirred = performance.now(), dozing = false;
 
-    // Draw one whole view. Views of different head angles are never laid over each other: that reads as a ghost.
-    const show = (sheet, cell, top, col, row) => {
-      ctx.drawImage(sheet, col * W, row * cell, W, cell, 0, top, W, cell);
+    const show = (sheet, col, row) => ctx.drawImage(sheet, col * CELL.w + CELL.x, row * CELL.h + CELL.y, W, H, 0, 0, W, H);
+    const lay = (face, col, row, [from, to]) =>
+      ctx.drawImage(faces[face], col * PATCH.cell + PATCH.x, row * PATCH.cell + PATCH.y + from, PATCH.w, to - from, PATCH.left(col), PATCH.top[row] + from, PATCH.w, to - from);
+    const step = (goal, dt) => {
+      for (const k of ["x", "y"]) {
+        speed[k] += (goal[k] - at[k]) * 70 * dt;
+        speed[k] *= Math.exp(-11 * dt);
+        at[k] += speed[k] * dt;
+      }
+    };
+    const cell = (value, count) => Math.round((Math.max(-1, Math.min(1, value)) + 1) / 2 * (count - 1));
+    const paint = (key, draw) => {
+      if (key === drawn) return;
+      drawn = key;
+      draw();
+      if (character.paint) character.paint();
     };
     const frame = (time) => {
       if (!running) return;
       if (!calm) requestAnimationFrame(frame);
       const dt = Math.min(0.05, (time - last) / 1000 || 0.016);
       last = time;
-      const goalX = aim.x, goalY = aim.y;
-      for (const k of ["x", "y"]) {
-        const goal = k === "x" ? goalX : goalY;
-        speed[k] += (goal - at[k]) * 70 * dt;
-        speed[k] *= Math.exp(-11 * dt);
-        at[k] += speed[k] * dt;
+      if (wave && wave.start) {
+        const n = Math.floor((time - wave.start) / WAVE.ms);
+        if (n < WAVE.frames) {
+          return paint(`wave ${n}`, () => show(wave.sheet, n % WAVE.across, Math.floor(n / WAVE.across)));
+        }
+        lower();
       }
-      if (time > blinkAt + 190) blinkAt = time + 2400 + Math.random() * 3600;
-      const phase = (time - blinkAt) / 190;
-      const lid = phase > 0 && phase < 1 ? Math.sin(Math.PI * phase) ** 0.6 : 0;
-      const col = Math.round((Math.max(-1, Math.min(1, at.x)) + 1) / 2 * (COLS - 1));
-      const row = Math.round((Math.max(-1, Math.min(1, at.y)) + 1) / 2 * (ROWS - 1));
-      const shut = lid > 0.5;
-      const key = `${col} ${row} ${shut}`;
-      if (key === drawn) return;
-      drawn = key;
-      show(views, H, 0, col, row);
-      if (shut) show(closed, skin.band, skin.top, col, row);
-      if (character.paint) character.paint();
+      dozing ||= !wave && !mood && !!faces.shut && time - stirred > DOZE;
+      // It faces the visitor before it waves, and its head sinks when it nods off.
+      step(wave ? { x: 0, y: 0 } : dozing ? { x: 0.24, y: 0.9 } : aim, dt);
+      const want = wave ? null : dozing ? "shut" : mood;
+      // A face changes behind a blink, the way a person's does.
+      if (want !== worn && (time < blinkAt || time > blinkAt + BLINK)) blinkAt = time;
+      const phase = (time - blinkAt) / BLINK;
+      if (phase >= 0.5) worn = want;
+      const lid = phase > 0.2 && phase < 0.8 && !!faces.shut;
+      if (phase > 1) blinkAt = time + 2400 + Math.random() * 3600;
+      const col = cell(at.x, COLS), row = cell(at.y, ROWS);
+      paint(`${col} ${row} ${worn} ${lid}`, () => {
+        show(views, col, row);
+        if (worn) lay(worn, col, row, [0, PATCH.h]);
+        if (lid) lay("shut", col, row, PATCH.eyes);
+      });
+      if (wave && !worn && !lid && Math.hypot(at.x, at.y, speed.x / 8, speed.y / 8) < 0.05) wave.start = time;
+    };
+    const lower = () => {
+      if (!wave) return;
+      const { done } = wave;
+      wave = null;
+      at.x = at.y = speed.x = speed.y = 0;
+      stirred = performance.now();
+      done();
     };
     const wake = (on) => {
       if (on === running) return;
       running = on;
+      stirred = performance.now();
       if (on) { last = performance.now(); requestAnimationFrame(frame); }
+      else lower();
     };
-    if (!calm) addEventListener("pointermove", (event) => {
-      const box = me.getBoundingClientRect();
-      if (!box.width) return;
-      // The turn is measured from the face and saturates smoothly with distance.
-      const dx = event.clientX - (box.left + box.width / 2), dy = event.clientY - (box.top + box.height * skin.face);
-      aim.x = Math.tanh(dx / (innerWidth * 0.3));
-      aim.y = Math.tanh(dy / (innerHeight * 0.34));
-    }, { passive: true });
+    const wear = (face, after = 0) => {
+      clearTimeout(moodTimer);
+      moodTimer = setTimeout(() => {
+        mood = faces[face] ? face : null;
+        if (mood) moodTimer = setTimeout(() => { mood = null; }, LASTS[face]);
+      }, after);
+    };
+    const stir = () => {
+      stirred = performance.now();
+      if (!dozing) return;
+      dozing = false;
+      wear("oh");
+    };
+    if (!calm) {
+      addEventListener("pointermove", (event) => {
+        stir();
+        const box = me.getBoundingClientRect();
+        if (!box.width) return;
+        // The turn is measured from the face, half way down the photo, and saturates smoothly with distance.
+        const dx = event.clientX - (box.left + box.width / 2), dy = event.clientY - (box.top + box.height / 2);
+        aim.x = Math.tanh(dx / (innerWidth * 0.3));
+        aim.y = Math.tanh(dy / (innerHeight * 0.34));
+      }, { passive: true });
+      for (const type of ["pointerdown", "keydown", "scroll"]) addEventListener(type, stir, { passive: true });
+      // The first call waits for the picture; a call while the arm is up joins the greeting that is going on.
+      let sheet = null, going = null;
+      character.greet = () => (going ??= (sheet ??= load("assets/me-kid-wave.webp")).then((sheet) => running && new Promise((done) => {
+        wave = { sheet, start: 0, done };
+      }), () => {}).finally(() => { going = null; }));
+      // Only a pointer that rests on a thing gets an answer; one that passes over does not.
+      character.feel = (face) => {
+        if (face) fetchFace(face);
+        wear(face, face ? 130 : 0);
+      };
+      me.addEventListener("click", () => character.greet());
+      fetchFace("shut").then(() => matchMedia("(hover: hover)").matches && Object.keys(LASTS).forEach(fetchFace));
+    }
     document.documentElement.addEventListener("pointerleave", () => { aim.x = aim.y = 0; });
     let seen = true;
     new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; wake(seen && !document.hidden); }).observe(me);
@@ -358,10 +429,12 @@ character.canvas = (() => {
     platform: "공통 인증과 결제",
   };
   const NAMES = { camp: "프로젝트 3칸" };
-  // What lies on the desk for each camp project, and the two short lines beside it.
+  // What the character makes of a work when it is pointed at. The rest get a smile with the mouth open.
+  const FACE = { "voice-ai": "oh", fortune: "wink" };
+  // What lies on the desk for each camp project, the character's face for it, and the two short lines beside it.
   const CASES = {
-    "camp-lease.html": { things: [["lease", -3], ["loupe", 45]], lines: ["전월세 계약서에서", "위험한 특약을 찾아 줍니다."] },
-    "camp-napda.html": { things: [["strip", 7], ["reel", -4]], lines: ["릴스 광고의", "첫 3초를 만들어 줍니다."] },
+    "camp-lease.html": { face: "oh", things: [["lease", -5], ["app", 3], ["loupe", 135]], lines: ["전월세 계약서에서", "위험한 특약을 찾아 줍니다."] },
+    "camp-napda.html": { face: "joy", things: [["strip", 7], ["reel", -4]], lines: ["릴스 광고의", "첫 3초를 만들어 줍니다."] },
   };
   const NEXT = { things: [["tape", 0]], lines: ["사주 상담 서비스를", "사용자 평가로 고칩니다."] };
 
@@ -468,6 +541,15 @@ character.canvas = (() => {
   let starting = false;
   const everything = () => [photo, ...hub.querySelectorAll("[data-thing]")].filter(Boolean);
   const play = () => desk && desk.play(!current && !calm.matches && !document.hidden);
+  // The first thing that moves is the character's hand, then the reading glass goes over the contract once. Someone who
+  // comes back from one of this site's own pages has been greeted already.
+  let opened = false;
+  const open = async () => {
+    if (opened || calm.matches || current) return;
+    opened = true;
+    if (!document.referrer.startsWith(`${location.origin}/`)) await character.greet();
+    if (desk && !current) setTimeout(() => desk && !current && desk.read(), 400);
+  };
   const startDesk = async () => {
     if (starting) return;
     starting = true;
@@ -489,19 +571,23 @@ character.canvas = (() => {
       if (!made) return;
       document.body.append(made.canvas);
       await Promise.all([made.ready(), made.show(shotOf(document.getElementById(shown.dataset.room)).getAttribute("src"), true)]);
+      // The graphics chip can be taken away while all this loads: then it stays with the still pictures.
+      if (made.lost) return;
       made.place();
       desk = made;
       character.paint = made.repaint;
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (!desk) return;
+        if (!desk) return void open();
         root.classList.add("has-desk");
         play();
-        if (!calm.matches && !current) setTimeout(() => desk && !current && desk.read(), 900);
+        open();
         // The other works' pictures, so the display and the flight never wait for one.
         for (const id of Object.keys(FACTS)) new Image().src = shotOf(document.getElementById(id)).getAttribute("src");
       }));
     } catch (error) {
       desk = null; // no 3D here: the still pictures are already on the desk
+    } finally {
+      if (!desk && !current) open();
     }
   };
   const point = (node) => {
@@ -765,21 +851,34 @@ character.canvas = (() => {
     if (desk && !calm.matches) slot.querySelectorAll("[data-thing]").forEach((el) => desk.lift(el, up));
   };
   for (const node of nodes.values()) {
-    node.addEventListener("pointerenter", () => !diving && point(node));
+    node.addEventListener("pointerenter", () => {
+      if (diving) return;
+      point(node);
+      if (node.matches(".hub-work")) character.feel(FACE[node.dataset.room] || "joy");
+    });
+    node.addEventListener("pointerleave", () => character.feel(null));
     node.addEventListener("focus", () => !diving && !current && point(node));
   }
   for (const slot of slots.filter((one) => one.href)) {
-    slot.addEventListener("pointerenter", () => raise(slot, true));
-    slot.addEventListener("pointerleave", () => raise(slot, false));
+    slot.addEventListener("pointerenter", () => {
+      raise(slot, true);
+      character.feel(CASES[slot.getAttribute("href")].face);
+    });
+    slot.addEventListener("pointerleave", () => {
+      raise(slot, false);
+      character.feel(null);
+    });
     slot.addEventListener("focus", () => raise(slot, true));
     slot.addEventListener("blur", () => raise(slot, false));
   }
   addEventListener("pointermove", (event) => {
     if (current || !desk || calm.matches) return;
     desk.aim((event.clientX / innerWidth) * 2 - 1, (event.clientY / innerHeight) * 2 - 1);
-    // Over the contract the reading glass goes where the pointer goes.
-    const sheet = hub.querySelector("[data-thing='lease']").getBoundingClientRect();
-    const on = event.clientX > sheet.left && event.clientX < sheet.right && event.clientY > sheet.top && event.clientY < sheet.bottom;
+    // Over the contract and the phone the reading glass goes where the pointer goes.
+    const on = ["lease", "app"].some((kind) => {
+      const box = hub.querySelector(`[data-thing='${kind}']`).getBoundingClientRect();
+      return event.clientX > box.left && event.clientX < box.right && event.clientY > box.top && event.clientY < box.bottom;
+    });
     if (on) desk.peer(event.clientX, event.clientY);
     else desk.peer();
   });

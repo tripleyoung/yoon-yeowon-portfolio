@@ -22,6 +22,8 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(dimensions.body, 'body should fit the viewport').toBeLessThanOrEqual(dimensions.viewport);
 }
 
+const site = join(__dirname, '..');
+
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -258,7 +260,11 @@ test('local links resolve, and contact and the research log are on the desk itse
   const desk = page.locator('#top .hero-actions');
   await expect(desk.getByRole('link', { name: /이메일/ })).toHaveAttribute('href', /^mailto:/);
   await expect(desk.getByRole('link', { name: /GitHub/ })).toHaveAttribute('href', 'https://github.com/tripleyoung');
-  await expect(desk.getByRole('link', { name: /LLM 연구 기록/ })).toHaveAttribute('href', '/world-gram/');
+  // The model research notes are not published: nothing leads there, the build leaves them out and the old address goes home.
+  await expect(page.locator('a[href*="world-gram"]')).toHaveCount(0);
+  expect(readFileSync(join(site, 'BUILD.bazel'), 'utf8')).not.toContain('"world-gram/**"');
+  const { rewrites } = JSON.parse(readFileSync(join(site, 'vercel.json'), 'utf8')) as { rewrites: { source: string; destination: string }[] };
+  expect(rewrites.filter(({ destination }) => destination === '/moved.html').map(({ source }) => source)).toContain('/world-gram/:path*');
   for (const link of await desk.locator('.text-link').all()) await expect(link).toBeInViewport({ ratio: 0.99 });
   await expect(page.locator('a[download], a[href$=".pdf"]')).toHaveCount(0);
   await expect(page).toHaveTitle(/윤여원/);
@@ -323,7 +329,6 @@ test('the toolkit says why it exists, how it differs from an agent, where it run
 
 test('every file the pages ask for is in the repository, not only on this computer', () => {
   // The repository ignores *.mp4: the film's second format played here and was missing from the deployed site.
-  const site = join(__dirname, '..');
   const kept = new Set(execFileSync('git', ['ls-files', '-z'], { cwd: site, encoding: 'utf8' }).split('\0'));
   const pages = [...kept].filter(file => /^[^/]+\.(html|css|js)$/.test(file));
   expect(pages).toContain('desk.js');
@@ -451,6 +456,70 @@ test('every window shows the desk, never a document: each line is readable and n
   await expect(hub.locator('.hub-node')).toHaveCount(spaceParts.length);
 });
 
+test('the character waves at a visitor and its face answers what is pointed at', async ({ page }, testInfo) => {
+  await page.goto('/');
+  // What the picture shows: a hand where there is only backdrop at rest, and the inside of an open mouth.
+  const seen = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('#top .me canvas');
+      if (!canvas) return { hand: false, mouth: 0 };
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      const at = (x: number, y: number) => data.subarray((y * canvas.width + x) * 4, (y * canvas.width + x) * 4 + 3);
+      let mouth = 0;
+      for (let y = 190; y < 256; y += 1)
+        for (let x = 0; x < canvas.width; x += 1) {
+          const [r, g] = at(x, y);
+          if (r < 215 && g < 70 && r > g * 2.2) mouth += 1;
+        }
+      const [r, , b] = at(40, 213);
+      return { hand: r > b + 40, mouth };
+    });
+  await expect.poll(async () => (await seen()).hand, { message: 'it waves', timeout: 15_000, intervals: [120] }).toBe(true);
+  await expect.poll(async () => (await seen()).hand, { message: 'and lowers its arm', timeout: 10_000 }).toBe(false);
+  if (testInfo.project.name === 'desktop') {
+    await expect.poll(async () => (await seen()).mouth).toBeLessThan(350);
+    await page.locator('.hub-work[data-room="modak"]').hover();
+    await expect.poll(async () => (await seen()).mouth, { message: 'it laughs at its favourite', intervals: [120] }).toBeGreaterThan(550);
+    await expect.poll(async () => (await seen()).mouth, { message: 'and does not keep the face on' }).toBeLessThan(350);
+  }
+  // Pressing the photo asks for another wave.
+  await page.locator('#top .me').click({ force: true });
+  await expect.poll(async () => (await seen()).hand, { message: 'it waves again', timeout: 10_000, intervals: [120] }).toBe(true);
+});
+
+test('a graphics chip that gives out while the desk is being built leaves the still desk, not a white page', async ({ page }) => {
+  await page.addInitScript(() => {
+    const link = WebGL2RenderingContext.prototype.linkProgram;
+    let linked = 0;
+    WebGL2RenderingContext.prototype.linkProgram = function (program) {
+      link.call(this, program);
+      linked += 1;
+      if (linked !== 4) return;
+      this.getExtension('WEBGL_lose_context')!.loseContext();
+      document.documentElement.dataset.gone = 'true';
+    };
+  });
+  await page.goto('/');
+  const root = page.locator('html');
+  // Without a graphics chip at all there is nothing to take away, and the page is in the same state from the start.
+  await expect(page.locator('#top .me canvas')).toHaveCount(1);
+  await page.waitForTimeout(2500);
+  await expect(root).not.toHaveClass(/has-desk/);
+  await expect(page.locator('canvas.desk-gl')).toHaveCount(0);
+  await expect(page.locator('#top .me')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.hub [data-thing="screen"], .hub-screen').first()).toBeVisible();
+});
+
+test('the character holds still for someone who asked for less motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const asked: string[] = [];
+  page.on('request', (request) => asked.push(request.url()));
+  await page.goto('/');
+  await expect(page.locator('#top .me canvas')).toHaveCount(1);
+  await page.waitForTimeout(1500);
+  expect(asked.filter((url) => /me-kid-/.test(url)), 'none of the moving pictures is fetched').toEqual([]);
+});
+
 test('the desk shows the results themselves and a case is one click away', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
@@ -459,6 +528,9 @@ test('the desk shows the results themselves and a case is one click away', async
   expect((await page.locator('#top .me').boundingBox())!.height, 'the character is drawn').toBeGreaterThan(70);
   const slots = hub.locator('.hub-case');
   await expect(slots).toHaveText([/1차.*계약서 특약 점검기.*21 → 23건/s, /2차.*냅다.*93% 절감/s, /최종 프로젝트 · 예정.*다온 사주 개선.*사용자 평가로/s]);
+  // A finished project lies there with its own product running on a phone, not only with what it works on.
+  await expect(slots.nth(0).locator('[data-thing="app"]')).toBeVisible();
+  await expect(slots.nth(1).locator('[data-thing="reel"]')).toBeVisible();
   await expect(hub.locator('.hub-work')).toHaveCount(5);
   await expect(hub.locator('.hub-era')).toHaveCount(4);
   // Names are at least 14px on a full-size window and 11px on a phone.
@@ -495,6 +567,7 @@ test('the desk is drawn in 3D, and a lost WebGL context leaves the still picture
   const missing = await page.evaluate(async () => {
     const names = [...document.querySelectorAll<HTMLElement>('.hub [data-thing]')].map((el) => el.style.getPropertyValue('--still')).filter(Boolean).map((url) => url.slice(5, -2));
     for (const work of document.querySelectorAll<HTMLElement>('.hub-work')) names.push(`assets/desk/screen-${work.dataset.room}.webp`);
+    names.push('assets/desk/app-screen.webp');
     const answers = await Promise.all(names.map(async (name) => ((await fetch(name)).ok ? '' : name)));
     return { asked: names.length, missing: answers.filter(Boolean) };
   });

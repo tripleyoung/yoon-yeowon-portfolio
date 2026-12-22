@@ -52,7 +52,8 @@
 /* 카드 그림: 책상 위에 놓인 바로 그 물건들 */
 .camp-pic { display: block; position: relative; aspect-ratio: 1.5; margin-bottom: 18px; overflow: hidden; border-radius: var(--radius); background: #186049 linear-gradient(150deg, #1f7254, #125039); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .camp-pic :is(img, video) { position: absolute; width: auto; max-width: none; }
-.camp-pic-lease img { height: 158%; left: 50%; top: -14%; translate: -50% 0; }
+.camp-pic-lease img { height: 128%; left: 6%; top: -14%; }
+.camp-pic-lease img + img { height: 166%; left: 30%; top: -24%; }
 .camp-pic-napda video { height: 122%; left: 20%; top: -21%; border: 4px solid #15181a; border-radius: 16px; rotate: -4deg; box-shadow: 0 10px 22px -6px rgba(4, 30, 20, 0.7); }
 .camp-pic-napda img { height: 128%; right: 4%; top: -14%; }
 .camp-pic-wait { border: 1px dashed var(--line3); background: none; }
@@ -104,8 +105,6 @@
 }
 @media print { .proof-dots i, .proof-bar i { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 /* 세로로 긴 화면을 찍은 그림은 소개 글 옆에 필요한 부분만 둔다 */
-.camp-shot .camp-pic { aspect-ratio: 1; margin: 0; }
-.camp-shot .camp-pic-lease img { width: 379%; height: auto; left: -131.6%; top: -56%; translate: none; }
 /* 냅다의 훅 영상: 세로 영상이라 소개와 결과 옆에 길게 둔다 */
 .camp-film video { display: block; width: 100%; height: auto; border-radius: 14px; background: #15181a; }
 @media (min-width: 960px) {

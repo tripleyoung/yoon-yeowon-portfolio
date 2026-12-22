@@ -96,39 +96,23 @@ const print = (w, h, draw) => {
   draw(g, w, h);
   return textureOf(c);
 };
-// A printed sheet with pen marks on top. `ink(t)` draws the first t of all the pen's way and returns where its tip is.
+// A printed sheet with pen marks on top.
 const marked = (w, h, draw) => {
-  const base = sheetOf(w, h, 1.5), live = sheetOf(w, h, 1.5), marks = []; // read through a magnifier, so printed finer
-  draw(base.g, w, h, marks);
-  const strokes = marks.map((points) => {
+  const { c, g } = sheetOf(w, h, 1.5), marks = []; // read through a magnifier, so printed finer
+  draw(g, w, h, marks);
+  g.fillStyle = "#cf1d14";
+  for (const points of marks) {
     const curve = new T.CatmullRomCurve3(points.map(([x, y]) => new T.Vector3(x, y, 0)), false, "centripetal");
-    return { curve, length: curve.getLength(), seed: points.length + points[0][0] };
-  });
-  const whole = strokes.reduce((sum, stroke) => sum + stroke.length, 0);
-  const map = textureOf(live.c);
-  const ink = (t) => {
-    const g = live.g;
-    let left = whole * t, tip = null;
-    g.drawImage(base.c, 0, 0, w, h);
-    g.fillStyle = "#cf1d14";
-    for (const { curve, length, seed } of strokes) {
-      const done = Math.min(1, left / length), n = Math.ceil(length / 1.1);
-      if (done <= 0) break;
-      for (let i = 0; i <= n * done; i += 1) {
-        const at = i / n, p = curve.getPoint(at);
-        const press = Math.min(1, 0.5 + 5 * at) * Math.min(1, 0.35 + 5 * (1 - at)) * (0.86 + 0.14 * Math.sin(at * 17 + seed));
-        g.beginPath();
-        g.arc(p.x, p.y, 1.05 * press, 0, 7);
-        g.fill();
-        tip = p;
-      }
-      left -= length;
+    const n = Math.ceil(curve.getLength() / 1.1), seed = points.length + points[0][0];
+    for (let i = 0; i <= n; i += 1) {
+      const at = i / n, p = curve.getPoint(at);
+      const press = Math.min(1, 0.5 + 5 * at) * Math.min(1, 0.35 + 5 * (1 - at)) * (0.86 + 0.14 * Math.sin(at * 17 + seed));
+      g.beginPath();
+      g.arc(p.x, p.y, 1.05 * press, 0, 7);
+      g.fill();
     }
-    map.needsUpdate = true;
-    return tip;
-  };
-  ink(1);
-  return { map, ink };
+  }
+  return textureOf(c);
 };
 const FONT = '"Pretendard Variable", Pretendard, sans-serif';
 const wrap = (g, words, width) => {
@@ -290,7 +274,12 @@ const display = () => new T.ShaderMaterial({
 });
 
 // How far each thing stands off the mat: that decides how wide its contact shade spreads.
-const THICK = { photo: 3, lease: 5, screen: 16, reel: 15, strip: 3 };
+const THICK = { photo: 3, lease: 5, app: 15, screen: 16, reel: 15, strip: 3 };
+// How far it comes up when its project is pointed at. Paper stays lower, or its corner comes through the phone on top of it.
+const RISE = { lease: 16, strip: 16 };
+const rise = (kind) => RISE[kind] ?? 34;
+// The four findings on the clause checker's screen, as shares of its width and height from the top left.
+const FOUND = [[0.36, 0.3], [0.36, 0.43], [0.36, 0.545], [0.36, 0.65]];
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 // Everything here is measured in desk units (--u in styles.css): 1440 × 900 of them on a wide mat, 780 across on a tall
@@ -312,6 +301,7 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
     event.preventDefault();
     lost = true;
     cancelAnimationFrame(running);
+    canvas.remove(); // a canvas without its context is painted white, over everything
     if (onLost) onLost();
   });
   let lost = false;
@@ -402,6 +392,30 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
   const plain = (color, roughness = 0.9, metalness = 0) => new T.MeshStandardMaterial({ color, roughness, metalness });
   const glass = () => new T.MeshPhysicalMaterial({ color: "#000", roughness: 0.06, transparent: true, opacity: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.1 });
 
+  // A phone lying on the desk; `cover` fills its glass with a picture or a film.
+  const phone = (w, h) => {
+    const g = new T.Group(), d = 15, b = 5;
+    const rim = new T.Mesh(face(w - 3, h - 3, 19), plain("#060708", 0.25));
+    rim.position.z = d + 0.1;
+    const iw = w - b * 2, ih = h - b * 2;
+    const lit = new T.Mesh(face(iw, ih, 16), new T.MeshBasicMaterial({ color: "#111", toneMapped: false }));
+    lit.position.z = d + 0.3;
+    const cover = (t) => {
+      const { image: i } = t, wide = iw / ih / ((i.videoWidth || i.width) / (i.videoHeight || i.height));
+      t.repeat.set(Math.min(1, wide), Math.min(1, 1 / wide));
+      t.offset.set((1 - t.repeat.x) / 2, (1 - t.repeat.y) / 2);
+      lit.material.map = t;
+      lit.material.color.set("#fff");
+      lit.material.needsUpdate = true;
+      g.userData.film.shown = t;
+      ask();
+    };
+    const pane = new T.Mesh(face(w - 3, h - 3, 19), glass());
+    pane.position.z = d + 0.6;
+    g.add(mesh(slab(w, h, d, 21, 4), plain("#23262a", 0.3, 0.85)), rim, lit, pane);
+    g.userData.film = { cover, inset: [iw, ih] };
+    return g;
+  };
   const make = {
     photo(w, h) {
       const g = new T.Group(), b = w * 0.05;
@@ -410,7 +424,7 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
       map.generateMipmaps = false;
       map.minFilter = T.LinearFilter;
       g.add(mesh(sheet(w, h, bend(1.2)), plain("#fdfdfb", 0.5)));
-      g.add(mesh(sheet(w - b * 2, h - b * 2, bend(1.7)), new T.MeshStandardMaterial({ map, roughness: 0.32, envMapIntensity: 0.7 }), false));
+      g.add(mesh(sheet(w - b * 2, h - b * 2, bend(1.7)), new T.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0 }), false)); // no sheen: it would grey the face
       g.userData.photo = map;
       return g;
     },
@@ -423,7 +437,7 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
         g.add(s);
       }
       const page = marked(w, h, lease);
-      g.add(mesh(sheet(w, h, (x, y) => 3.4 + Math.max(0, x * 0.9 - y - 0.52) ** 1.7 * 26 + Math.sin(x * 5 + y * 3) * 0.7), paperOf(page.map)));
+      g.add(mesh(sheet(w, h, (x, y) => 3.4 + Math.max(0, x * 0.9 - y - 0.52) ** 1.7 * 26 + Math.sin(x * 5 + y * 3) * 0.7), paperOf(page)));
       const staple = mesh(slab(w * 0.075, 1.8, 1.8, 0.9, 0.6), plain("#8f949a", 0.6, 0.2));
       staple.position.set(-w * 0.41, h * 0.455, 3.8);
       staple.rotation.z = 0.7;
@@ -438,14 +452,22 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
       const ring = mesh(new T.TorusGeometry(r + rim * 0.4, rim, 24, 96), chrome);
       ring.scale.z = 1.5;
       const lens = new T.Mesh(new T.CircleGeometry(r, 96), new T.ShaderMaterial({
-        uniforms: { page: { value: null }, at: { value: new T.Vector2() }, turn: { value: 0 }, size: { value: new T.Vector2(1, 1) }, r: { value: r } },
+        uniforms: {
+          r: { value: r },
+          page: { value: null }, at: { value: new T.Vector2() }, turn: { value: 0 }, size: { value: new T.Vector2(1, 1) },
+          app: { value: null }, appAt: { value: new T.Vector2(1e4, 0) }, appTurn: { value: 0 }, appSize: { value: new T.Vector2(1, 1) }, appGlass: { value: new T.Vector2(1, 1) },
+        },
         vertexShader: "varying vec2 q;void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
         // Thick glass: nearly even in the middle, bending hard toward the rim, blue more than red.
-        fragmentShader: `uniform sampler2D page;uniform vec2 at;uniform vec2 size;uniform float turn;uniform float r;varying vec2 q;
-          vec3 look(float bend){float d=dot(q,q);vec2 p=at+q*r*(.56+bend*d*d*d);
-            vec2 v=vec2(p.x*cos(turn)+p.y*sin(turn),p.y*cos(turn)-p.x*sin(turn))/size+.5;
-            vec2 e=smoothstep(vec2(0.),fwidth(v)*1.5,v)*smoothstep(vec2(0.),fwidth(v)*1.5,1.-v);
-            return mix(vec3(.012,.108,.072),texture2D(page,v).rgb,e.x*e.y);}
+        fragmentShader: `uniform sampler2D page;uniform vec2 at;uniform vec2 size;uniform float turn;
+          uniform sampler2D app;uniform vec2 appAt;uniform vec2 appSize;uniform vec2 appGlass;uniform float appTurn;uniform float r;varying vec2 q;
+          vec2 on(vec2 p,float a){return vec2(p.x*cos(a)+p.y*sin(a),p.y*cos(a)-p.x*sin(a));}
+          float within(vec2 v){vec2 e=smoothstep(vec2(0.),fwidth(v)*1.5,v)*smoothstep(vec2(0.),fwidth(v)*1.5,1.-v);return e.x*e.y;}
+          vec3 look(float bend){float d=dot(q,q);vec2 p=q*r*(.5+bend*d*d*d);
+            vec2 v=on(at+p,turn)/size+.5,f=on(appAt+p,appTurn),s=f/appGlass+.5;
+            vec3 c=mix(vec3(.012,.108,.072),texture2D(page,v).rgb,within(v));
+            c=mix(c,vec3(.012,.013,.015),within(f/appSize+.5));
+            return mix(c,texture2D(app,s).rgb,within(s));}
           void main(){float d=length(q);vec3 c=vec3(look(.3).r,look(.34).g,look(.38).b);
             c*=1.-.34*smoothstep(.8,1.,d);
             c+=vec3(1.,.97,.9)*.5*pow(smoothstep(.72,1.,d),2.)*pow(max(dot(q/max(d,.001),vec2(-.79,.61)),0.),6.);
@@ -470,7 +492,7 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
       turned([[0.8, 0.17], [0.94, 0.19], [1, 0.3], [0.94, 0.55], [1.02, 0.86], [0.9, 0.97], [0.5, 1], [0, 1.003]], red);
       handle.position.x = r + rim;
       g.add(handle);
-      g.userData.rest = 11;
+      g.userData.rest = 23; // on top of the phone
       g.userData.lens = lens;
       return g;
     },
@@ -495,31 +517,18 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
       g.userData.lit = { mesh: lit, w, h };
       return g;
     },
+    // The clause checker on a phone, as the running service shows it: four clauses put in, four found risky.
+    app(w, h) {
+      const g = phone(w, h);
+      picture("assets/desk/app-screen.webp").then(g.userData.film.cover);
+      return g;
+    },
     // The phone plays the hook film itself. The captions the service wrote for it are part of the film.
     reel(w, h) {
-      const g = new T.Group(), d = 15, b = 5;
-      const rim = new T.Mesh(face(w - 3, h - 3, 19), plain("#060708", 0.25));
-      rim.position.z = d + 0.1;
-      const iw = w - b * 2, ih = h - b * 2;
-      const lit = new T.Mesh(face(iw, ih, 16), new T.MeshBasicMaterial({ color: "#111", toneMapped: false }));
-      lit.position.z = d + 0.3;
-      const cover = (t) => {
-        const wide = iw / ih / (9 / 16);
-        t.repeat.set(Math.min(1, wide), Math.min(1, 1 / wide));
-        t.offset.set((1 - t.repeat.x) / 2, (1 - t.repeat.y) / 2);
-        lit.material.map = t;
-        lit.material.color.set("#fff");
-        lit.material.needsUpdate = true;
-        g.userData.film.shown = t;
-        ask();
-      };
+      const g = phone(w, h), { film: shows } = g.userData;
       picture("assets/desk/hook.webp").then((t) => {
-        if (!lit.material.map) cover(t);
+        if (!shows.shown) shows.cover(t);
       });
-      const pane = new T.Mesh(face(w - 3, h - 3, 19), glass());
-      pane.position.z = d + 0.6;
-      g.add(mesh(slab(w, h, d, 21, 4), plain("#23262a", 0.3, 0.85)), rim, lit, pane);
-      g.userData.film = { cover };
       return g;
     },
     // Four cuts taken out of that film, printed on one strip.
@@ -706,10 +715,11 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
       const { body, home, turn, lift, kind, w, h } = thing;
       body.position.copy(home);
       body.quaternion.setFromAxisAngle(Z, turn);
-      body.position.z += lift * 34;
+      body.position.z += lift * rise(kind);
       if (lift > 0.001) {
         // A picked-up thing turns a little toward the pointer.
-        const lean = new T.Quaternion().setFromEuler(new T.Euler(at.y * 0.12 * lift, at.x * 0.16 * lift, 0));
+        const much = (lift * rise(kind)) / 34; // what is lifted less leans less, or its far edge goes into the mat
+        const lean = new T.Quaternion().setFromEuler(new T.Euler(at.y * 0.12 * much, at.x * 0.16 * much, 0));
         body.quaternion.premultiply(lean);
       }
       if (away > 0) {
@@ -724,27 +734,41 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
         body.position.x += thing.off.x;
         body.position.y += thing.off.y;
         if (page) {
-          body.position.z += page.lift * 34;
-          const { page: map, at: centre, turn: spin, size: whole } = body.userData.lens.material.uniforms;
-          map.value = page.body.userData.page.map;
-          // Read off the page where it is now: both are on the move while the desk is cleared and laid again.
-          centre.value.set(body.position.x - page.body.position.x, body.position.y - page.body.position.y);
-          spin.value = page.body.rotation.z;
-          whole.value.set(page.w, page.h);
+          // Read off both where they are now: all are on the move while the desk is cleared and laid again.
+          // What shows in the glass is what lies behind it on the line from the eye, `top` being how high that thing's face is.
+          const behind = (one, top, to) => {
+            const { x, y, z } = body.position, k = (eye.position.z - one.position.z - top) / (eye.position.z - z);
+            to.set(eye.position.x + (x - eye.position.x) * k - one.position.x, eye.position.y + (y - eye.position.y) * k - one.position.y);
+          };
+          const { uniforms: u } = body.userData.lens.material, app = find("app");
+          u.page.value = page.body.userData.page;
+          behind(page.body, 4, u.at.value);
+          u.turn.value = page.body.rotation.z;
+          u.size.value.set(page.w, page.h);
+          if (app && app.body.userData.film.shown) {
+            u.app.value = app.body.userData.film.shown;
+            behind(app.body, 15, u.appAt.value);
+            u.appTurn.value = app.body.rotation.z;
+            u.appSize.value.set(app.w, app.h);
+            u.appGlass.value.set(...app.body.userData.film.inset);
+          }
           body.userData.lens.rotation.z = -body.rotation.z;
         }
       }
       const thick = THICK[kind];
       if (thick && i < 12) {
         shade.uBox.value[i].set(body.position.x, body.position.y, w / 2 - 2, h / 2 - 2);
-        shade.uLie.value[i].set(Math.cos(body.rotation.z), Math.sin(body.rotation.z), thick + lift * 34, 0.5);
+        shade.uLie.value[i].set(Math.cos(body.rotation.z), Math.sin(body.rotation.z), thick + lift * rise(kind), 0.5);
         i += 1;
       }
     }
     for (; i < 12; i += 1) shade.uLie.value[i].w = 0;
   };
 
+  // Every movement starts in the first frame that shows it, on that frame's own clock. A slow computer runs a frame later
+  // than the time the frame carries, so a start read off another clock would lie ahead of it.
   const step = (now) => {
+    for (const one of [slide, reading, fade]) if (one) one.start ??= now;
     if (slide) {
       const t = Math.min(1, (now - slide.start) / slide.ms);
       // Leaving gathers speed; coming back is already under way in the first frame.
@@ -757,10 +781,11 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
       }
     }
     if (reading) {
-      const { page, glass } = reading, t = Math.min(1, (now - reading.start) / reading.ms), RETURN = 0.86;
-      const tip = page.body.userData.page.ink(Math.min(1, t / RETURN)) || { x: 0, y: 0 };
+      const { app, glass } = reading, t = Math.min(1, (now - reading.start) / reading.ms), RETURN = 0.86;
       if (t < RETURN) {
-        const spot = page.body.localToWorld(new T.Vector3(tip.x - page.w / 2, page.h / 2 - tip.y - page.w * 0.02, 0));
+        const far = (t / RETURN) * (FOUND.length - 1), n = Math.min(FOUND.length - 2, Math.floor(far)), k = ease(far - n);
+        const [x, y] = [0, 1].map((i) => FOUND[n][i] + (FOUND[n + 1][i] - FOUND[n][i]) * k), [iw, ih] = app.body.userData.film.inset;
+        const spot = app.body.localToWorld(new T.Vector3((x - 0.5) * iw, (0.5 - y) * ih, 0));
         glass.over.x = spot.x - glass.home.x;
         glass.over.y = spot.y - glass.home.y;
       } else glass.over.x = glass.over.y = 0;
@@ -855,7 +880,7 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
       thing.cut = cut;
       if (!now) {
         uniforms.t.value = 0;
-        fade = { start: performance.now(), uniforms };
+        fade = { uniforms };
       }
       ask();
     });
@@ -865,7 +890,10 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
   look();
   return {
     canvas, place, show, find,
-    ready: () => Promise.all(["assets/desk/hook.webp", "assets/desk/cuts.webp"].map(picture)),
+    get lost() {
+      return lost;
+    },
+    ready: () => Promise.all(["assets/desk/app-screen.webp", "assets/desk/hook.webp", "assets/desk/cuts.webp"].map(picture)),
     aim(x, y) {
       aim.x = Math.max(-1, Math.min(1, x));
       aim.y = Math.max(-1, Math.min(1, y));
@@ -877,20 +905,24 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
       thing.goal = up ? 1 : 0;
       ask();
     },
-    // The glass goes over the special clauses once, and each risky line is marked as it passes.
-    read(ms = 2600) {
-      const page = find("lease"), glass = find("loupe");
-      if (!page || !glass || reading) return;
-      reading = { page, glass, ms, start: performance.now() };
+    // The glass goes down the four findings once.
+    read(ms = 3000) {
+      const app = find("app"), glass = find("loupe");
+      if (!app || !glass || reading) return;
+      reading = { app, glass, ms };
       moved();
     },
-    // The glass follows the pointer over the sheet, and goes back to its place when the pointer leaves.
+    // The glass follows the pointer over the contract and the phone, and goes back to its place when the pointer leaves.
     peer(left, top) {
-      const page = find("lease"), glass = find("loupe");
-      if (!page || !glass || reading) return;
-      const inside = left !== undefined, box = area.getBoundingClientRect(), x = (left - box.left) / U, y = (top - box.top) / U;
-      glass.over.x = inside ? Math.max(page.home.x - page.w * 0.42, Math.min(page.home.x + page.w * 0.42, x - W / 2)) - glass.home.x : 0;
-      glass.over.y = inside ? Math.max(page.home.y - page.h * 0.44, Math.min(page.home.y + page.h * 0.44, H / 2 - y)) - glass.home.y : 0;
+      const under = [find("lease"), find("app")], glass = find("loupe");
+      if (!under.every(Boolean) || !glass || reading) return;
+      const inside = left !== undefined, box = area.getBoundingClientRect();
+      // The glass stands above the mat and is seen at a slant: put it where it covers the pointer, not straight over it.
+      const near = 1 - (glass.body.userData.rest + glass.goal * rise("loupe")) / eye.position.z;
+      const below = (v, k) => eye.position[k] + (v - eye.position[k]) * near;
+      const hold = (v, k, side) => Math.max(Math.min(...under.map((one) => one.home[k] - one[side] * 0.42)), Math.min(Math.max(...under.map((one) => one.home[k] + one[side] * 0.42)), v));
+      glass.over.x = inside ? hold(below((left - box.left) / U - W / 2, "x"), "x", "w") - glass.home.x : 0;
+      glass.over.y = inside ? hold(below(H / 2 - (top - box.top) / U, "y"), "y", "h") - glass.home.y : 0;
       moved();
     },
     // The hook film runs, silent, for as long as the desk is in view. A browser that cannot play it keeps the still.
@@ -950,7 +982,7 @@ export const startDesk = async ({ elements, frame: area, unit, photo, still = fa
       ask();
     },
     sweep(out, ms, done) {
-      slide = { from: away, to: out ? 1 : 0, ms, start: performance.now(), done };
+      slide = { from: away, to: out ? 1 : 0, ms, done };
       if (!ms) away = slide.to;
       moved();
     },

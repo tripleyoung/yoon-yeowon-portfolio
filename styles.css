@@ -2841,8 +2841,9 @@ html {
     --w: 220;
     --h: 230;
   }
-  [data-thing="lease"] { --x: 12; --y: 6; --w: 214; --h: 303; }
-  [data-thing="loupe"] { --x: 20; --y: 112; --w: 144; --h: 144; }
+  [data-thing="lease"] { --x: 8; --y: 20; --w: 180; --h: 255; }
+  [data-thing="app"] { --x: 94; --y: 4; --w: 150; --h: 302; }
+  [data-thing="loupe"] { --x: 90; --y: 88; --w: 100; --h: 100; }
   [data-thing="strip"] { --x: 164; --y: 24; --w: 84; --h: 290; }
   [data-thing="reel"] { --x: 12; --y: 6; --w: 152; --h: 306; }
   [data-thing="tape"] { --x: 0; --y: 0; --w: 220; --h: 230; }
@@ -2967,8 +2968,9 @@ html {
     .hub-case-note { font-size: calc(var(--u) * 21.5); letter-spacing: -0.045em; }
     .hub-case-name { font-size: calc(var(--u) * 28); }
     .hub-case-result { margin: calc(var(--u) * 6) 0 calc(var(--u) * 2); font-size: calc(var(--u) * 42); }
-    [data-thing="lease"] { --x: 8; --y: 4; }
-    [data-thing="loupe"] { --x: 16; --y: 110; }
+    [data-thing="lease"] { --x: 5; }
+    [data-thing="app"] { --x: 80; }
+    [data-thing="loupe"] { --x: 76; }
     [data-thing="reel"] { --x: 0; --y: 4; }
     [data-thing="strip"] { --x: 152; --y: 16; }
     .hub-camp { --x: 570; --y: 1047; --w: 190; --n: 4; }
@@ -3306,7 +3308,8 @@ html {
 
 /* 이름 옆 캐릭터: Modak 캐릭터 제작기(가족 옷장)에서 증명사진에 맞춰 조합한 치비 상반신을 인화지에 뽑았다.
    목 위만 돌리고 눈동자를 옮기며(어깨는 조금 따라 돈다) 95방향(좌우 19 × 위아래 5)으로 찍었다.
-   site.js 가 커서에 가장 가까운 한 장면만 그린다(다른 각도의 장면을 겹치면 얼굴이 두 겹으로 보인다). 눈 감은 띠(me-kid-blink)는 깜빡임에 쓴다.
+   site.js 가 커서에 가장 가까운 한 장면만 그린다(다른 각도의 장면을 겹치면 얼굴이 두 겹으로 보인다). 표정은 바뀌는 부분만
+   따로 찍은 그림(me-kid-shut·joy·oh·wink)을 그 위에 얹고, 들어올 때 하는 인사는 me-kid-wave 를 차례로 그린다.
    작업대에서는 desk.js 가 같은 그림을 3D 사진에 인쇄한다. 스크립트가 없는 환경과 인쇄에서는 정면 장면이 배경으로 보인다. */
 .hero-name {
   display: flex;
@@ -3320,7 +3323,7 @@ html {
   width: clamp(112px, 12vw, 164px);
   aspect-ratio: 5 / 6;
   border: clamp(6px, 0.6vw, 9px) solid #fdfdf8;
-  background: #cfe6e2 url("assets/me-kid.webp") 50% 50% / 1900% 500% no-repeat;
+  background: #cfe6e2 url("assets/me-kid.webp") 50% 50% / 1988% 513% no-repeat;
   box-shadow: 0 1px 2px rgba(4, 30, 20, 0.4), 0 14px 24px -10px rgba(4, 30, 20, 0.6);
   transform: rotate(-4deg);
 }

@@ -1,3 +1,7 @@
 {
-  "rewrites": [{ "source": "/assets/yoon-yeowon-portfolio.pdf", "destination": "/moved.html" }]
+  "rewrites": [
+    { "source": "/assets/yoon-yeowon-portfolio.pdf", "destination": "/moved.html" },
+    { "source": "/world-gram", "destination": "/moved.html" },
+    { "source": "/world-gram/:path*", "destination": "/moved.html" }
+  ]
 }
