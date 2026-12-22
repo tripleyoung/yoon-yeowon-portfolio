@@ -14,7 +14,7 @@ test('the three project slots hold two cases and one waiting', async ({ page }) 
     const card = cards.filter({ hasText: item.name });
     await expect(card.getByRole('link', { name: /케이스 보기/ })).toHaveAttribute('href', item.file.slice(1));
   }
-  await expect(cards.nth(2)).toContainText('준비 중');
+  await expect(cards.nth(2)).toContainText(/최종 프로젝트 · 예정.*다온 사주 개선/s);
   await expect(cards.nth(2).getByRole('link')).toHaveCount(0);
   await expect(page.locator('#top .camp-strengths li')).toHaveCount(3);
 });

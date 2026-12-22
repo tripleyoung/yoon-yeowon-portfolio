@@ -458,7 +458,7 @@ test('the desk shows the results themselves and a case is one click away', async
   await expect(page.locator('#top .me')).toBeVisible();
   expect((await page.locator('#top .me').boundingBox())!.height, 'the character is drawn').toBeGreaterThan(70);
   const slots = hub.locator('.hub-case');
-  await expect(slots).toHaveText([/1차.*계약서 특약 점검기.*21 → 23건/s, /2차.*냅다.*93% 절감/s, /최종.*준비 중/s]);
+  await expect(slots).toHaveText([/1차.*계약서 특약 점검기.*21 → 23건/s, /2차.*냅다.*93% 절감/s, /최종 프로젝트 · 예정.*다온 사주 개선.*사용자 평가로/s]);
   await expect(hub.locator('.hub-work')).toHaveCount(5);
   await expect(hub.locator('.hub-era')).toHaveCount(4);
   // Names are at least 14px on a full-size window and 11px on a phone.

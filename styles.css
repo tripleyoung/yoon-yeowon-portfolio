@@ -2864,8 +2864,8 @@ html {
   }
   .hub-case-3 .hub-case-words {
     --x: 42;
-    --y: 76;
-    --w: 150;
+    --y: 50;
+    --w: 170;
   }
   .hub-case-words > * {
     display: block;
@@ -2959,11 +2959,11 @@ html {
 
     .hub-case-1 { --x: 24; --y: 922; --w: 240; --h: 470; --n: 4; }
     .hub-case-2 { --x: 282; --y: 922; --w: 244; --h: 470; --n: 4; }
-    .hub-case-3 { --x: 546; --y: 948; --w: 220; --h: 230; --n: 4; }
+    .hub-case-3 { --x: 546; --y: 948; --w: 220; --h: 444; --n: 4; }
     .hub-case-words,
     .hub-case-2 .hub-case-words { --x: 6; --y: 326; --w: 236; font-size: calc(var(--u) * 22.5); line-height: 1.35; letter-spacing: -0.035em; }
-    .hub-case-3 .hub-case-words { --x: 44; --y: 78; --w: 150; }
-    .hub-case-line { display: none; }
+    .hub-case-3 .hub-case-words { --x: 6; --y: 300; --w: 214; }
+    a.hub-case .hub-case-line { display: none; }
     .hub-case-note { font-size: calc(var(--u) * 21.5); letter-spacing: -0.045em; }
     .hub-case-name { font-size: calc(var(--u) * 28); }
     .hub-case-result { margin: calc(var(--u) * 6) 0 calc(var(--u) * 2); font-size: calc(var(--u) * 42); }
@@ -2971,7 +2971,7 @@ html {
     [data-thing="loupe"] { --x: 16; --y: 110; }
     [data-thing="reel"] { --x: 0; --y: 4; }
     [data-thing="strip"] { --x: 152; --y: 16; }
-    .hub-camp { --x: 562; --y: 1252; --w: 210; --n: 4; }
+    .hub-camp { --x: 570; --y: 1047; --w: 190; --n: 4; }
 
     .hub-career { --x: 20; --y: 1408; --w: 740; --h: 104; --inset: 12; --n: 5; }
     [data-thing="ruler"] { --w: 740; --h: 104; --still: url("assets/desk/ruler-tall.webp"); }

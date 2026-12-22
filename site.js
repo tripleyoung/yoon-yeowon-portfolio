@@ -363,6 +363,7 @@ character.canvas = (() => {
     "camp-lease.html": { things: [["lease", -3], ["loupe", 45]], lines: ["전월세 계약서에서", "위험한 특약을 찾아 줍니다."] },
     "camp-napda.html": { things: [["strip", 7], ["reel", -4]], lines: ["릴스 광고의", "첫 3초를 만들어 줍니다."] },
   };
+  const NEXT = { things: [["tape", 0]], lines: ["사주 상담 서비스를", "사용자 평가로 고칩니다."] };
 
   const make = (tag, className, content) => {
     const el = document.createElement(tag);
@@ -423,16 +424,16 @@ character.canvas = (() => {
   // The three slots, as the section itself states them. A finished case opens with one click.
   const slots = [...document.querySelectorAll("#camp .camp-card")].map((card, index) => {
     const go = card.querySelector(".camp-go");
-    const own = go && CASES[go.getAttribute("href")];
+    const own = go ? CASES[go.getAttribute("href")] : NEXT;
     const slot = make(go ? "a" : "span", `hub-case hub-case-${index + 1}`);
     if (go) slot.href = go.getAttribute("href");
     slot.draggable = false;
-    for (const [kind, turn] of own ? own.things : [["tape", 0]]) slot.append(thing(kind, turn));
+    for (const [kind, turn] of own.things) slot.append(thing(kind, turn));
     const words = make("span", "hub-case-words");
     words.append(make("span", "hub-case-turn", text(card.querySelector(".live-kicker"))), make("span", "hub-case-name", text(card.querySelector("h3"))));
-    if (own) {
-      const result = card.querySelector(".camp-result");
-      for (const line of own.lines) words.append(make("span", "hub-case-line", line));
+    for (const line of own.lines) words.append(make("span", "hub-case-line", line));
+    const result = card.querySelector(".camp-result");
+    if (result) {
       words.append(make("strong", "hub-case-result", text(result.querySelector("strong"))), make("span", "hub-case-note", text(result.querySelector("span"))));
     }
     slot.append(words);
