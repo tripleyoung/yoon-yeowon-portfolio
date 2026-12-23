@@ -3355,6 +3355,13 @@ html:not(.in-space) .stage-view canvas[data-sheet="me-face"] { background-image:
   line-height: 1.45;
   color: var(--muted);
 }
+.stages p {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.stages p a { color: inherit; }
 #modak.is-live > .stages { order: 1; }
 @media screen and (min-width: 721px) {
   html.in-space[data-room] #modak.is-room:not(.is-live) { grid-template-rows: auto 1fr; row-gap: 22px; }

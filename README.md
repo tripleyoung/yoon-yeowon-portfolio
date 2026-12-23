@@ -20,7 +20,7 @@ AI 프로덕트 엔지니어 윤여원의 포트폴리오입니다.
 - 첫 화면은 위에서 내려다본 3D 작업대 하나입니다. 휴대폰·태블릿·컴퓨터에서 같은 물건이 놓이고, 창 모양에 맞춰 자리만 바뀝니다. 3D를 그리지 못하는 기기에서는 같은 자리에 사진이 놓입니다.
 - 3D는 three.js(= 브라우저에서 3D를 그리는 공개 라이브러리)로 그립니다. `desk.js`
 - 이름 옆 캐릭터의 최신 그림과 제작 도구는 이 저장소에 없습니다. 이 저장소를 그대로 실행하면 이전 캐릭터가 대신 나옵니다.
-- 캐릭터의 인사는 카네기멜런대학교(CMU)의 공개 동작 자료를 바탕으로 만들었습니다. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+- 캐릭터의 인사는 배우의 실제 동작을 캐릭터의 관절에 옮겨 만들었습니다. [Bandai-Namco-Research-Motiondataset-1](https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset)의 `bow_happy_001`(© Bandai Namco Research Inc., [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/deed.ko))을 쓰고, 숙이는 각도와 멈추는 시간을 줄였습니다.
 - Vercel에 배포합니다(= 인터넷 주소로 누구나 열 수 있게 올립니다).
 - 화면 자동 테스트(Playwright)를 넓은 화면 · 휴대폰 · 작은 휴대폰 세 크기로 돌립니다. `tests/`
 

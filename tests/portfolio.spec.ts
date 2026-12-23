@@ -529,6 +529,33 @@ test('the character bows to a visitor and its face answers what is pointed at', 
   });
   expect(lids.eyes).toBeGreaterThan(3000);
   expect(lids.below, 'a blink does not take a laugh away').toBe(0);
+  // The whole of him bows. A head that sinks between shoulders that stand still was the awkward greeting.
+  const jacket = await page.evaluate(async () => {
+    const sheet = new Image();
+    sheet.src = 'assets/me-face-bow.webp';
+    await sheet.decode();
+    const grey = (n: number) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 260, height: 312 });
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(sheet, (n % 10) * 272 + 6, Math.floor(n / 10) * 320 + 4, 260, 312, 0, 0, 260, 312);
+      return ctx.getImageData(0, 0, 260, 312).data;
+    };
+    const upright = grey(0);
+    const drop = (n: number) => {
+      const now = grey(n);
+      let best = Infinity, at = 0;
+      // Where the collar and the button have gone.
+      for (let d = -12; d < 50; d += 1)
+        for (let side = -6; side <= 9; side += 3) {
+          let sum = 0;
+          for (let y = 205; y < 262; y += 1) for (let x = 60; x < 200; x += 1) sum += Math.abs(now[((y + d) * 260 + x + side) * 4] - upright[(y * 260 + x) * 4]);
+          if (sum < best) [best, at] = [sum, d];
+        }
+      return at;
+    };
+    return Math.max(...[30, 32, 34, 36, 38].map(drop));
+  });
+  expect(jacket, 'the jacket goes down with the head').toBeGreaterThan(20);
   // Pressing the photo asks for another bow.
   await page.locator('#top .me').click({ force: true });
   await expect.poll(async () => (await seen()).plain, { message: 'it bows again', timeout: 10_000, intervals: [120] }).toBe(false);

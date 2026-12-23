@@ -273,7 +273,7 @@ character.canvas = (() => {
   const CELL = { w: 272, h: 320, x: 6, y: 4 };
   // Where a face lies in its view.
   const PATCH = { w: 136, h: 176, cell: { w: 144, h: 184 }, rim: 4, left: (col) => Math.round(48 + col * 1.6), top: [56, 54, 60, 61, 64, 68, 74, 79, 85] };
-  const BOW = { across: 10, frames: 69, ms: 1000 / 30 };
+  const BOW = { across: 10, frames: 67, ms: 1000 / 30 };
   const BLINK = 190, DOZE = 30000;
   // How long each face stays: a wink that is held is not a wink.
   const LASTS = { joy: 1900, oh: 1200, wink: 700 };
@@ -448,6 +448,7 @@ character.canvas = (() => {
     if (asked) return;
     asked = true;
     for (const head of heads) load(`assets/${head.canvas.dataset.sheet}.webp`).then((sheet) => { head.sheet = sheet; draw(head); }, () => {
+      head.canvas.closest(".stages").querySelector("p")?.remove(); // the credit of a greeting that is not there either
       head.canvas.parentElement.textContent = "공개본에서는 뺐습니다";
     });
   };
