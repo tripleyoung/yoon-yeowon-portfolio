@@ -19,6 +19,8 @@ AI 프로덕트 엔지니어 윤여원의 포트폴리오입니다.
 - 틀 없이 HTML · CSS · JavaScript 파일로 만들었습니다. `index.html`, `styles.css`, `site.js`, 케이스 쪽은 `camp-*.html`과 `camp.css`.
 - 첫 화면은 위에서 내려다본 3D 작업대 하나입니다. 휴대폰·태블릿·컴퓨터에서 같은 물건이 놓이고, 창 모양에 맞춰 자리만 바뀝니다. 3D를 그리지 못하는 기기에서는 같은 자리에 사진이 놓입니다.
 - 3D는 three.js(= 브라우저에서 3D를 그리는 공개 라이브러리)로 그립니다. `desk.js`
+- 이름 옆 캐릭터의 최신 그림과 제작 도구는 이 저장소에 없습니다. 이 저장소를 그대로 실행하면 이전 캐릭터가 대신 나옵니다.
+- 캐릭터의 인사는 카네기멜런대학교(CMU)의 공개 동작 자료를 바탕으로 만들었습니다. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 - Vercel에 배포합니다(= 인터넷 주소로 누구나 열 수 있게 올립니다).
 - 화면 자동 테스트(Playwright)를 넓은 화면 · 휴대폰 · 작은 휴대폰 세 크기로 돌립니다. `tests/`
 
@@ -26,6 +28,7 @@ AI 프로덕트 엔지니어 윤여원의 포트폴리오입니다.
 python3 -m http.server 18780                      # 이 폴더에서 실행하면 http://127.0.0.1:18780
 cd tests && npm install && npx playwright install chromium
 npx playwright test                               # 화면 자동 테스트 (위 서버가 켜져 있어야 합니다)
+PORTFOLIO_GPU=1 npx playwright test               # 그래픽카드가 있는 컴퓨터에서 3D 작업대까지 테스트
 ```
 
 ## AI 사용 지도
@@ -35,7 +38,7 @@ npx playwright test                               # 화면 자동 테스트 (위
 | 디자인 규칙 | Claude Code | `docs/DESIGN.md` | 우주 대신 작업대로 바꾸기, 글꼴 Pretendard, 흔들림 세기 |
 | 3D 작업대 | Claude Code | `prompts/작업대.md` | 스크롤 대신 한 화면에 다 보이게 하기, 냅다 자리에 직접 만든 영상 틀기 |
 | 케이스 글 | Claude Code | `prompts/케이스.md` | 넣을 숫자와 뺄 숫자, 팀 프로젝트에서 내 몫만 쓰기, 글 최종 승인 |
-| 캐릭터 | Claude Code + Modak 캐릭터 제작기 | `prompts/캐릭터.md` | 어떤 모델을 쓸지, 아이 체형, 닮게 할 특징 |
+| 캐릭터 | Claude Code + Modak 캐릭터 스튜디오 (원화는 ChatGPT 이미지 생성) | `prompts/캐릭터.md` | 남자 캐릭터로 바꾸기, 커서를 따라보게 하기, 실제 사람의 동작으로 인사하게 하기 |
 | 휴대폰 화면 | Claude Code + Playwright 스크린샷 | `prompts/화면점검.md` | 휴대폰에서도 문서가 아니라 작업대로 보이게 하기 |
 
 AI가 틀린 것을 잡아 고친 기록은 `docs/위임로그/윤여원.md`에 있습니다.

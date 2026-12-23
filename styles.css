@@ -3306,10 +3306,85 @@ html {
   }
 }
 
-/* 이름 옆 캐릭터: Modak 캐릭터 제작기(가족 옷장)에서 증명사진에 맞춰 조합한 치비 상반신을 인화지에 뽑았다.
-   목 위만 돌리고 눈동자를 옮기며(어깨는 조금 따라 돈다) 95방향(좌우 19 × 위아래 5)으로 찍었다.
+/* Modak 캐릭터가 바뀌어 온 네 단계. 네 얼굴이 함께 커서를 따라본다(site.js). 스크립트가 없으면 정면 장면이 배경으로 보인다.
+   넓은 화면에서는 오른쪽 맨 위, 실제 화면 위에 둔다: 노트북 높이에서도 둘 다 스크롤 없이 보인다. */
+.stages h4 {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--green);
+}
+.stages ol {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stage-view {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  background: #c3b6a8;
+  font-size: 11px;
+}
+.stage-view:not(:has(canvas)) { display: grid; place-items: center; }
+.stage-view canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+html:not(.in-space) .stage-view canvas { background: 50% 50% / 1988% 513% no-repeat; }
+html:not(.in-space) .stage-view canvas[data-sheet="stage-voxel"] { background-image: url("assets/stage-voxel.webp"); }
+html:not(.in-space) .stage-view canvas[data-sheet="me-kid"] { background-image: url("assets/me-kid.webp"); }
+html:not(.in-space) .stage-view canvas[data-sheet="stage-real"] { background-image: url("assets/stage-real.webp"); }
+html:not(.in-space) .stage-view canvas[data-sheet="me-face"] { background-image: url("assets/me-face.webp"); background-size: 1988% 923%; }
+.stages b {
+  display: block;
+  margin-top: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.stages small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+#modak.is-live > .stages { order: 1; }
+@media screen and (min-width: 721px) {
+  html.in-space[data-room] #modak.is-room:not(.is-live) { grid-template-rows: auto 1fr; row-gap: 22px; }
+  html.in-space #modak:not(.is-live) > .project-info { grid-column: 1; grid-row: 1 / 3; }
+  html.in-space #modak:not(.is-live) > .project-figure { grid-column: 2; grid-row: 1; }
+  html.in-space #modak:not(.is-live) > .stages { grid-column: 2; grid-row: 2; }
+}
+@media screen and (min-width: 721px) and (max-width: 1099px) {
+  html.in-space .stages ol { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+}
+@media screen and (min-width: 1100px) {
+  html.in-space[data-room] #modak.is-room:not(.is-live) {
+    grid-template-columns: 41fr 55fr;
+    row-gap: 18px;
+  }
+  html.in-space #modak:not(.is-live) > .stages { grid-row: 1; }
+  html.in-space #modak:not(.is-live) > .project-figure { grid-row: 2; }
+}
+@media screen and (max-width: 720px) {
+  .stages { margin-top: 26px; }
+  .stages ol { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+}
+@media print {
+  .stages { display: none; }
+}
+
+/* 이름 옆 캐릭터: 만들고 있는 Modak 캐릭터 스튜디오의 남자 캐릭터 상반신을 인화지에 뽑았다. 원화(그림)에서 얼굴을 옮겨 온 3D 라서
+   실제 사람의 사진이 아니다. 목 위만 돌리고 눈동자를 옮기며(어깨는 조금 따라 돈다) 171방향(좌우 19 × 위아래 9)으로 찍었다.
    site.js 가 커서에 가장 가까운 한 장면만 그린다(다른 각도의 장면을 겹치면 얼굴이 두 겹으로 보인다). 표정은 바뀌는 부분만
-   따로 찍은 그림(me-kid-shut·joy·oh·wink)을 그 위에 얹고, 들어올 때 하는 인사는 me-kid-wave 를 차례로 그린다.
+   따로 찍은 그림(me-face-shut·joy·oh·wink)을 그 위에 얹고, 들어올 때 하는 목례는 me-face-bow 를 차례로 그린다.
    작업대에서는 desk.js 가 같은 그림을 3D 사진에 인쇄한다. 스크립트가 없는 환경과 인쇄에서는 정면 장면이 배경으로 보인다. */
 .hero-name {
   display: flex;
@@ -3323,7 +3398,7 @@ html {
   width: clamp(112px, 12vw, 164px);
   aspect-ratio: 5 / 6;
   border: clamp(6px, 0.6vw, 9px) solid #fdfdf8;
-  background: #cfe6e2 url("assets/me-kid.webp") 50% 50% / 1988% 513% no-repeat;
+  background: #b8a897 url("assets/me-face.webp") 50% 50% / 1988% 923% no-repeat;
   box-shadow: 0 1px 2px rgba(4, 30, 20, 0.4), 0 14px 24px -10px rgba(4, 30, 20, 0.6);
   transform: rotate(-4deg);
 }

@@ -1,5 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
+// PORTFOLIO_GPU=1 gives the test browser the real graphics chip. Without it the desk stays the still picture, and only that is tested.
+const chip = process.env.PORTFOLIO_GPU ? ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] : [];
+
 export default defineConfig({
   testDir: '.',
   testMatch: '*.spec.ts',
@@ -12,9 +15,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.PORTFOLIO_BASE_URL ?? 'http://127.0.0.1:18780',
     browserName: 'chromium',
-    launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
-      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
-      : {},
+    launchOptions: { args: chip, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined },
     reducedMotion: 'reduce',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

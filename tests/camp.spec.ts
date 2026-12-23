@@ -1,4 +1,9 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+
+// The pictures of the latest character stay out of the public copy (.gitattributes).
+const drawn = existsSync(join(__dirname, '../assets/me-face.webp'));
 
 const cases = [
   { file: '/camp-lease.html', name: '계약서 특약 점검기', number: '24건 중 23건' },
@@ -24,6 +29,7 @@ for (const item of cases) {
     const failed: string[] = [];
     page.on('pageerror', (error) => failed.push(String(error)));
     page.on('response', (response) => {
+      if (!drawn && response.url().includes('/assets/me-face')) return;
       if (response.status() >= 400 && new URL(response.url()).host === new URL(page.url()).host) failed.push(response.url());
     });
     await page.goto(item.file);

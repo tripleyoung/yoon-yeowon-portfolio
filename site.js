@@ -249,11 +249,18 @@
   });
 })();
 
-// The character beside the name: it waves when the page opens, follows the pointer with its head and eyes, and its face
-// answers what is pointed at. Everything is a picture taken in the Modak character studio (tools/portfolio/character):
-// me-kid        95 whole views, 19 across and 5 down, 3.6 degrees apart: close enough to read as one motion
-// me-kid-<face> the part of the face that changes in each of those views: shut, joy, oh, wink
-// me-kid-wave   the greeting, frame by frame
+const load = (src) => new Promise((done, fail) => {
+  const img = new Image();
+  img.onload = () => done(img);
+  img.onerror = fail;
+  img.src = src;
+});
+
+// The character beside the name: it bows when the page opens, follows the pointer with its head and eyes, and its face
+// answers what is pointed at. Its pictures:
+// me-face        whole views, 19 across and 9 down: close enough to read as one motion
+// me-face-<face> the part of the face that changes in each of those views, with soft edges: shut (the eyes), joy, oh, wink
+// me-face-bow    the greeting, frame by frame: the order and rhythm of a real bow (CMU motion capture), ending in a smile
 // One view is drawn whole at a time: laying views of different head angles over each other reads as a ghost.
 // The desk prints this same canvas on the photo: `character.canvas` resolves to it, `character.paint` is called when it changes.
 const character = { paint: null, greet: () => Promise.resolve(), feel() {} };
@@ -261,23 +268,18 @@ character.canvas = (() => {
   const me = document.querySelector(".me");
   if (!me) return Promise.resolve(null);
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const COLS = 19, ROWS = 5, W = 260, H = 312;
-  // Each picture has a margin of its own surroundings in its sheet (pack.py). It is never drawn.
+  const COLS = 19, W = 260, H = 312;
+  // Each picture has a margin of its own surroundings in its sheet. It is never drawn.
   const CELL = { w: 272, h: 320, x: 6, y: 4 };
-  // Where a face lies in its view (the numbers pack.py cut it with), and between which of its lines the eyes are:
-  // a blink takes only those, so a laughing mouth stays open through it.
-  const PATCH = { w: 148, h: 146, cell: 160, x: 6, y: 7, left: (col) => Math.round(16 + col * 4.3), top: [96, 102, 110, 120, 132], eyes: [39, 83] };
-  const WAVE = { across: 10, frames: 57, ms: 50 };
+  // Where a face lies in its view.
+  const PATCH = { w: 136, h: 176, cell: { w: 144, h: 184 }, rim: 4, left: (col) => Math.round(48 + col * 1.6), top: [56, 54, 60, 61, 64, 68, 74, 79, 85] };
+  const BOW = { across: 10, frames: 69, ms: 1000 / 30 };
   const BLINK = 190, DOZE = 30000;
   // How long each face stays: a wink that is held is not a wink.
   const LASTS = { joy: 1900, oh: 1200, wink: 700 };
-  const load = (src) => new Promise((done, fail) => {
-    const img = new Image();
-    img.onload = () => done(img);
-    img.onerror = fail;
-    img.src = src;
-  });
-  return load("assets/me-kid.webp").then((views) => {
+  // The public copy of this site comes without the me-face pictures: there the earlier character looks around instead.
+  return load("assets/me-face.webp").catch(() => load("assets/me-kid.webp")).then((views) => {
+    const ROWS = views.height / CELL.h, whole = ROWS === PATCH.top.length;
     // One canvas pixel is one pixel of the sheet: a face meets the view it lies on without a seam.
     const canvas = document.createElement("canvas");
     canvas.width = W;
@@ -288,14 +290,14 @@ character.canvas = (() => {
     const aim = { x: 0, y: 0 }, at = { x: 0, y: 0 }, speed = { x: 0, y: 0 };
     let last = 0, blinkAt = performance.now() + 1800, drawn = "", running = false;
     const faces = {}, asked = {};
-    const fetchFace = (face) => (asked[face] ??= load(`assets/me-kid-${face}.webp`).then((img) => { faces[face] = img; }, () => {}));
+    const fetchFace = (face) => (asked[face] ??= !whole ? Promise.resolve() : load(`assets/me-face-${face}.webp`).then((img) => { faces[face] = img; }, () => {}));
     // mood: the face it should have (null is its usual smile). worn: the face it has now.
     let mood = null, worn = null, moodTimer = 0;
-    let wave = null, stirred = performance.now(), dozing = false;
+    let bow = null, stirred = performance.now(), dozing = false;
 
     const show = (sheet, col, row) => ctx.drawImage(sheet, col * CELL.w + CELL.x, row * CELL.h + CELL.y, W, H, 0, 0, W, H);
-    const lay = (face, col, row, [from, to]) =>
-      ctx.drawImage(faces[face], col * PATCH.cell + PATCH.x, row * PATCH.cell + PATCH.y + from, PATCH.w, to - from, PATCH.left(col), PATCH.top[row] + from, PATCH.w, to - from);
+    const lay = (face, col, row) =>
+      ctx.drawImage(faces[face], col * PATCH.cell.w + PATCH.rim, row * PATCH.cell.h + PATCH.rim, PATCH.w, PATCH.h, PATCH.left(col), PATCH.top[row], PATCH.w, PATCH.h);
     const step = (goal, dt) => {
       for (const k of ["x", "y"]) {
         speed[k] += (goal[k] - at[k]) * 70 * dt;
@@ -315,17 +317,17 @@ character.canvas = (() => {
       if (!calm) requestAnimationFrame(frame);
       const dt = Math.min(0.05, (time - last) / 1000 || 0.016);
       last = time;
-      if (wave && wave.start) {
-        const n = Math.floor((time - wave.start) / WAVE.ms);
-        if (n < WAVE.frames) {
-          return paint(`wave ${n}`, () => show(wave.sheet, n % WAVE.across, Math.floor(n / WAVE.across)));
+      if (bow && bow.start) {
+        const n = Math.floor((time - bow.start) / BOW.ms);
+        if (n < BOW.frames) {
+          return paint(`bow ${n}`, () => show(bow.sheet, n % BOW.across, Math.floor(n / BOW.across)));
         }
-        lower();
+        rise();
       }
-      dozing ||= !wave && !mood && !!faces.shut && time - stirred > DOZE;
-      // It faces the visitor before it waves, and its head sinks when it nods off.
-      step(wave ? { x: 0, y: 0 } : dozing ? { x: 0.24, y: 0.9 } : aim, dt);
-      const want = wave ? null : dozing ? "shut" : mood;
+      dozing ||= !bow && !mood && !!faces.shut && time - stirred > DOZE;
+      // It faces the visitor before it bows, and its head sinks when it nods off.
+      step(bow ? { x: 0, y: 0 } : dozing ? { x: 0.24, y: 0.9 } : aim, dt);
+      const want = bow ? null : dozing ? "shut" : mood;
       // A face changes behind a blink, the way a person's does.
       if (want !== worn && (time < blinkAt || time > blinkAt + BLINK)) blinkAt = time;
       const phase = (time - blinkAt) / BLINK;
@@ -335,17 +337,19 @@ character.canvas = (() => {
       const col = cell(at.x, COLS), row = cell(at.y, ROWS);
       paint(`${col} ${row} ${worn} ${lid}`, () => {
         show(views, col, row);
-        if (worn) lay(worn, col, row, [0, PATCH.h]);
-        if (lid) lay("shut", col, row, PATCH.eyes);
+        if (worn) lay(worn, col, row);
+        if (lid) lay("shut", col, row);
       });
-      if (wave && !worn && !lid && Math.hypot(at.x, at.y, speed.x / 8, speed.y / 8) < 0.05) wave.start = time;
+      if (bow && !worn && !lid && Math.hypot(at.x, at.y, speed.x / 8, speed.y / 8) < 0.05) bow.start = time;
     };
-    const lower = () => {
-      if (!wave) return;
-      const { done } = wave;
-      wave = null;
+    const rise = () => {
+      if (!bow) return;
+      const { done } = bow;
+      bow = null;
       at.x = at.y = speed.x = speed.y = 0;
       stirred = performance.now();
+      // The bow ends in a smile, and the live face goes on with it.
+      if (faces.joy) { wear("joy"); worn = mood = "joy"; }
       done();
     };
     const wake = (on) => {
@@ -353,7 +357,7 @@ character.canvas = (() => {
       running = on;
       stirred = performance.now();
       if (on) { last = performance.now(); requestAnimationFrame(frame); }
-      else lower();
+      else rise();
     };
     const wear = (face, after = 0) => {
       clearTimeout(moodTimer);
@@ -379,10 +383,10 @@ character.canvas = (() => {
         aim.y = Math.tanh(dy / (innerHeight * 0.34));
       }, { passive: true });
       for (const type of ["pointerdown", "keydown", "scroll"]) addEventListener(type, stir, { passive: true });
-      // The first call waits for the picture; a call while the arm is up joins the greeting that is going on.
+      // The first call waits for the picture; a call during a bow joins it.
       let sheet = null, going = null;
-      character.greet = () => (going ??= (sheet ??= load("assets/me-kid-wave.webp")).then((sheet) => running && new Promise((done) => {
-        wave = { sheet, start: 0, done };
+      if (whole) character.greet = () => (going ??= (sheet ??= Promise.all([load("assets/me-face-bow.webp"), fetchFace("joy")])).then(([sheet]) => running && new Promise((done) => {
+        bow = { sheet, start: 0, done };
       }), () => {}).finally(() => { going = null; }));
       // Only a pointer that rests on a thing gets an answer; one that passes over does not.
       character.feel = (face) => {
@@ -399,6 +403,70 @@ character.canvas = (() => {
     wake(true);
     return canvas;
   }).catch(() => null);
+})();
+
+// The four stages of the Modak character: they look at the pointer together, each from where it stands. Their sheets are laid
+// out as me-face is (19 views across; the older ones 5 down) and are fetched when the part is opened.
+(() => {
+  const strip = document.querySelector(".stages");
+  if (!strip) return;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, touch = matchMedia("(hover: none)").matches;
+  const W = 260, H = 312, CELL = { w: 272, h: 320, x: 6, y: 4 };
+  const heads = [...strip.querySelectorAll("canvas")].map((canvas) => ({ canvas, ctx: canvas.getContext("2d"), sheet: null, drawn: "", at: [0, 0], speed: [0, 0] }));
+  const pointer = { x: 0, y: 0, time: -1e9, here: false };
+  let running = false, last = 0, asked = false;
+  const draw = (head) => {
+    const { width, height } = head.sheet;
+    const [col, row] = [width / CELL.w, height / CELL.h].map((count, k) => Math.round((Math.max(-1, Math.min(1, head.at[k])) + 1) / 2 * (count - 1)));
+    if (head.drawn === `${col} ${row}`) return;
+    head.drawn = `${col} ${row}`;
+    head.ctx.drawImage(head.sheet, col * CELL.w + CELL.x, row * CELL.h + CELL.y, W, H, 0, 0, W, H);
+  };
+  const frame = (time) => {
+    if (!running) return;
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (time - last) / 1000 || 0.016);
+    last = time;
+    // Without a pointer to follow, on a phone, they look around by themselves.
+    const alone = touch && time - pointer.time > 2500;
+    for (const head of heads) {
+      if (!head.sheet) continue;
+      let goal = [0, 0];
+      if (alone) goal = [0.85 * Math.sin(time / 1300), 0.3 * Math.sin(time / 1900)];
+      else if (pointer.here) {
+        const box = head.canvas.getBoundingClientRect();
+        goal = [Math.tanh((pointer.x - box.left - box.width / 2) / (innerWidth * 0.22)), Math.tanh((pointer.y - box.top - box.height / 2) / (innerHeight * 0.3))];
+      }
+      for (const k of [0, 1]) {
+        head.speed[k] = (head.speed[k] + (goal[k] - head.at[k]) * 70 * dt) * Math.exp(-11 * dt);
+        head.at[k] += head.speed[k] * dt;
+      }
+      draw(head);
+    }
+  };
+  const fetchSheets = () => {
+    if (asked) return;
+    asked = true;
+    for (const head of heads) load(`assets/${head.canvas.dataset.sheet}.webp`).then((sheet) => { head.sheet = sheet; draw(head); }, () => {
+      head.canvas.parentElement.textContent = "공개본에서는 뺐습니다";
+    });
+  };
+  let seen = false;
+  const wake = () => {
+    const on = seen && !document.hidden && !calm;
+    if (on && !running) { last = performance.now(); requestAnimationFrame(frame); }
+    running = on;
+  };
+  new IntersectionObserver(([entry]) => {
+    seen = entry.isIntersecting;
+    if (seen) fetchSheets();
+    wake();
+  }, { rootMargin: "200px" }).observe(strip);
+  document.addEventListener("visibilitychange", wake);
+  for (const type of ["pointermove", "pointerdown"]) {
+    addEventListener(type, (event) => Object.assign(pointer, { x: event.clientX, y: event.clientY, time: performance.now(), here: true }), { passive: true });
+  }
+  document.documentElement.addEventListener("pointerleave", () => { pointer.here = false; });
 })();
 
 // The desk: in every window the whole portfolio lies on one cutting mat, and each part opens in place on a sheet of
@@ -541,7 +609,7 @@ character.canvas = (() => {
   let starting = false;
   const everything = () => [photo, ...hub.querySelectorAll("[data-thing]")].filter(Boolean);
   const play = () => desk && desk.play(!current && !calm.matches && !document.hidden);
-  // The first thing that moves is the character's hand, then the reading glass goes over the contract once. Someone who
+  // The first thing that moves is the character, who bows, then the reading glass goes over the contract once. Someone who
   // comes back from one of this site's own pages has been greeted already.
   let opened = false;
   const open = async () => {

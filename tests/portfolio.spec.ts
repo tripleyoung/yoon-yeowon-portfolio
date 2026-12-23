@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -23,12 +23,18 @@ async function expectNoHorizontalOverflow(page: Page) {
 }
 
 const site = join(__dirname, '..');
+// The pictures of the latest character stay out of the public copy (.gitattributes); its tests need them.
+const drawn = existsSync(join(site, 'assets/me-face.webp'));
+// What only the 3D desk does is tested where there is a graphics chip (playwright.config.ts).
+const chip = Boolean(process.env.PORTFOLIO_GPU);
 
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
-    if (message.type() === 'error') errors.push(message.text());
+    if (message.type() !== 'error') return;
+    if (!drawn && message.location().url.includes('/assets/me-face')) return; // left out of the public copy on purpose
+    errors.push(message.text());
   });
   (page as Page & { portfolioErrors: string[] }).portfolioErrors = errors;
   await page.goto('/');
@@ -262,7 +268,8 @@ test('local links resolve, and contact and the research log are on the desk itse
   await expect(desk.getByRole('link', { name: /GitHub/ })).toHaveAttribute('href', 'https://github.com/tripleyoung');
   // The model research notes are not published: nothing leads there, the build leaves them out and the old address goes home.
   await expect(page.locator('a[href*="world-gram"]')).toHaveCount(0);
-  expect(readFileSync(join(site, 'BUILD.bazel'), 'utf8')).not.toContain('"world-gram/**"');
+  const build = join(site, 'BUILD.bazel'); // not in the public copy
+  if (existsSync(build)) expect(readFileSync(build, 'utf8')).not.toContain('"world-gram/**"');
   const { rewrites } = JSON.parse(readFileSync(join(site, 'vercel.json'), 'utf8')) as { rewrites: { source: string; destination: string }[] };
   expect(rewrites.filter(({ destination }) => destination === '/moved.html').map(({ source }) => source)).toContain('/world-gram/:path*');
   for (const link of await desk.locator('.text-link').all()) await expect(link).toBeInViewport({ ratio: 0.99 });
@@ -333,7 +340,9 @@ test('every file the pages ask for is in the repository, not only on this comput
   const pages = [...kept].filter(file => /^[^/]+\.(html|css|js)$/.test(file));
   expect(pages).toContain('desk.js');
   for (const page of pages) {
-    for (const [asset] of readFileSync(join(site, page), 'utf8').matchAll(/(?<![\w/-])assets\/[\w./-]+\.\w+/g)) expect(kept, `${page} asks for it`).toContain(asset);
+    for (const [asset] of readFileSync(join(site, page), 'utf8').matchAll(/(?<![\w/-])assets\/[\w./-]+\.\w+/g)) {
+      if (drawn || !asset.startsWith('assets/me-face')) expect(kept, `${page} asks for it`).toContain(asset);
+    }
   }
 });
 
@@ -345,7 +354,7 @@ test('printing shows every era', async ({ page }) => {
   await expect(page.locator('#modak')).toBeVisible();
   // Printing before the desk had started must not leave it empty: back on the screen it is set up as usual.
   await page.emulateMedia({ media: 'screen' });
-  await expect(page.locator('html')).toHaveClass(/has-desk/, { timeout: 15000 });
+  await expect(page.locator('html')).toHaveClass(chip ? /has-desk/ : /in-space/, { timeout: 15000 });
 });
 
 test('Modak opens inside the page only when asked, and the picture comes back', async ({ page }, testInfo) => {
@@ -456,35 +465,73 @@ test('every window shows the desk, never a document: each line is readable and n
   await expect(hub.locator('.hub-node')).toHaveCount(spaceParts.length);
 });
 
-test('the character waves at a visitor and its face answers what is pointed at', async ({ page }, testInfo) => {
+test('the character bows to a visitor and its face answers what is pointed at', async ({ page }, testInfo) => {
+  test.skip(!drawn, 'the public copy has no pictures of the latest character');
   await page.goto('/');
-  // What the picture shows: a hand where there is only backdrop at rest, and the inside of an open mouth.
+  await expect(page.locator('#top .me canvas')).toHaveCount(1);
+  // What the picture shows, held against the plain view it stands in: that view is found by the hair and the jacket,
+  // which no face changes. Then the pixels of the mouth and of the eyes that differ from it are counted.
   const seen = () =>
-    page.evaluate(() => {
-      const canvas = document.querySelector<HTMLCanvasElement>('#top .me canvas');
-      if (!canvas) return { hand: false, mouth: 0 };
-      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-      const at = (x: number, y: number) => data.subarray((y * canvas.width + x) * 4, (y * canvas.width + x) * 4 + 3);
-      let mouth = 0;
-      for (let y = 190; y < 256; y += 1)
-        for (let x = 0; x < canvas.width; x += 1) {
-          const [r, g] = at(x, y);
-          if (r < 215 && g < 70 && r > g * 2.2) mouth += 1;
-        }
-      const [r, , b] = at(40, 213);
-      return { hand: r > b + 40, mouth };
+    page.evaluate(async () => {
+      const W = 260, H = 312;
+      const pixels = (source: CanvasImageSource, x: number, y: number) => {
+        const canvas = Object.assign(document.createElement('canvas'), { width: W, height: H });
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+        ctx.drawImage(source, x, y, W, H, 0, 0, W, H);
+        return ctx.getImageData(0, 0, W, H).data;
+      };
+      const store = window as unknown as { views?: Promise<Uint8ClampedArray[]> };
+      const views = await (store.views ??= (async () => {
+        const sheet = new Image();
+        sheet.src = 'assets/me-face.webp';
+        await sheet.decode();
+        const whole = await createImageBitmap(sheet);
+        return Array.from({ length: 171 }, (_, i) => pixels(whole, (i % 19) * 272 + 6, Math.floor(i / 19) * 320 + 4));
+      })());
+      const now = pixels(document.querySelector<HTMLCanvasElement>('#top .me canvas')!, 0, 0);
+      const apart = (view: Uint8ClampedArray, [x0, x1, y0, y1]: number[], step: number, count: boolean) => {
+        let sum = 0;
+        for (let y = y0; y < y1; y += step)
+          for (let x = x0; x < x1; x += step) {
+            const at = (y * W + x) * 4;
+            const d = Math.abs(now[at] - view[at]) + Math.abs(now[at + 1] - view[at + 1]) + Math.abs(now[at + 2] - view[at + 2]);
+            sum += count ? +(d > 60) : d;
+          }
+        return sum;
+      };
+      const outside = views.map((view) => apart(view, [40, 220, 14, 50], 4, false) + apart(view, [20, 240, 270, 308], 4, false));
+      const least = Math.min(...outside), view = views[outside.indexOf(least)];
+      // A graphics chip rounds colours by a step or two, which comes to 400 at most; the slightest bow is ten times that.
+      return { plain: least < 1500, mouth: apart(view, [70, 190, 150, 225], 1, true), eyes: apart(view, [70, 190, 85, 130], 1, true) };
     });
-  await expect.poll(async () => (await seen()).hand, { message: 'it waves', timeout: 15_000, intervals: [120] }).toBe(true);
-  await expect.poll(async () => (await seen()).hand, { message: 'and lowers its arm', timeout: 10_000 }).toBe(false);
+  // The views of the bow are not among the views that follow the pointer.
+  await expect.poll(async () => (await seen()).plain, { message: 'it bows', timeout: 15_000, intervals: [120] }).toBe(false);
+  await expect.poll(async () => (await seen()).plain, { message: 'and looks up again', timeout: 10_000 }).toBe(true);
   if (testInfo.project.name === 'desktop') {
-    await expect.poll(async () => (await seen()).mouth).toBeLessThan(350);
+    await expect.poll(async () => (await seen()).mouth).toBe(0);
     await page.locator('.hub-work[data-room="modak"]').hover();
-    await expect.poll(async () => (await seen()).mouth, { message: 'it laughs at its favourite', intervals: [120] }).toBeGreaterThan(550);
-    await expect.poll(async () => (await seen()).mouth, { message: 'and does not keep the face on' }).toBeLessThan(350);
+    await expect.poll(async () => (await seen()).mouth, { message: 'it laughs at its favourite', intervals: [120] }).toBeGreaterThan(250);
+    await expect.poll(async () => (await seen()).mouth, { message: 'and does not keep the face on' }).toBe(0);
   }
-  // Pressing the photo asks for another wave.
+  // A blink is laid over whatever face is worn, so its picture holds the eyes and nothing below them.
+  const lids = await page.evaluate(async () => {
+    const sheet = new Image();
+    sheet.src = 'assets/me-face-shut.webp';
+    await sheet.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: 144, height: 184 });
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(sheet, 9 * 144, 4 * 184, 144, 184, 0, 0, 144, 184);
+    const solid = (y0: number, y1: number) => {
+      const { data } = ctx.getImageData(0, y0, 144, y1 - y0);
+      return data.filter((value, i) => i % 4 === 3 && value > 0).length;
+    };
+    return { eyes: solid(30, 64), below: solid(84, 184) };
+  });
+  expect(lids.eyes).toBeGreaterThan(3000);
+  expect(lids.below, 'a blink does not take a laugh away').toBe(0);
+  // Pressing the photo asks for another bow.
   await page.locator('#top .me').click({ force: true });
-  await expect.poll(async () => (await seen()).hand, { message: 'it waves again', timeout: 10_000, intervals: [120] }).toBe(true);
+  await expect.poll(async () => (await seen()).plain, { message: 'it bows again', timeout: 10_000, intervals: [120] }).toBe(false);
 });
 
 test('a graphics chip that gives out while the desk is being built leaves the still desk, not a white page', async ({ page }) => {
@@ -510,6 +557,40 @@ test('a graphics chip that gives out while the desk is being built leaves the st
   await expect(page.locator('.hub [data-thing="screen"], .hub-screen').first()).toBeVisible();
 });
 
+test('the four stages of the Modak character look at the pointer together', async ({ page }) => {
+  test.skip(!drawn, 'the public copy has no pictures of the latest character');
+  const asked: string[] = [];
+  page.on('request', (request) => asked.push(request.url()));
+  await page.goto('/');
+  await expect(page.locator('#top .me canvas')).toHaveCount(1);
+  expect(asked.filter((url) => /stage-(voxel|real)/.test(url)), 'their pictures wait for the part to open').toEqual([]);
+  await openPart(page, 'modak');
+  const strip = page.getByRole('region', { name: '직접 만든 캐릭터가 바뀌어 온 과정' });
+  await expect(strip.getByRole('listitem')).toHaveText([/^복셀/, /^치비/, /^실사/, /^원화 수준 실사.*서비스 적용 전$/]);
+  await strip.scrollIntoViewIfNeeded();
+  const views = () => strip.locator('canvas').evaluateAll((all) => (all as HTMLCanvasElement[]).map((canvas) => {
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) sum = (sum * 31 + data[i] + data[i + 3]) % 1000000007;
+    return data[3] === 255 ? sum : 0;
+  }));
+  await expect.poll(async () => (await views()).filter(Boolean).length, { message: 'all four are drawn' }).toBe(4);
+  if (test.info().project.use.hasTouch) {
+    const first = await views();
+    await expect.poll(async () => (await views()).every((view, i) => view !== first[i]), { message: 'on a touch screen they look around by themselves' }).toBe(true);
+    return;
+  }
+  const { width, height } = page.viewportSize()!;
+  const settled = async (x: number) => {
+    await page.mouse.move(x, height / 2);
+    let before = await views();
+    await expect.poll(async () => { const now = await views(), same = now.join() === before.join(); before = now; return same; }, { intervals: [250] }).toBe(true);
+    return before;
+  };
+  const left = await settled(4), right = await settled(width - 4);
+  left.forEach((view, i) => expect(view, `stage ${i + 1} turns`).not.toBe(right[i]));
+});
+
 test('the character holds still for someone who asked for less motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const asked: string[] = [];
@@ -517,7 +598,7 @@ test('the character holds still for someone who asked for less motion', async ({
   await page.goto('/');
   await expect(page.locator('#top .me canvas')).toHaveCount(1);
   await page.waitForTimeout(1500);
-  expect(asked.filter((url) => /me-kid-/.test(url)), 'none of the moving pictures is fetched').toEqual([]);
+  expect(asked.filter((url) => /me-face-/.test(url)), 'none of the moving pictures is fetched').toEqual([]);
 });
 
 test('the desk shows the results themselves and a case is one click away', async ({ page }, testInfo) => {
@@ -621,6 +702,7 @@ test('pointing at a name puts that work on the display, and a click on the displ
 });
 
 test('a picture in the air never shows up anywhere but where it takes off', async ({ page }) => {
+  test.skip(!chip, 'pictures fly over the 3D desk only: run with PORTFOLIO_GPU=1');
   const hub = page.getByRole('navigation', { name: '전체 보기' });
   await expect(page.locator('html')).toHaveClass(/has-desk/);
   // Where each flown picture is at the moment it enters the document: the browser may paint it right then.
